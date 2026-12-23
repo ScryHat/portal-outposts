@@ -264,6 +264,109 @@ def stronghold_corner():
     for x, y, z in ((1, 7, 14), (3, 15, 8), (8, 15, 8), (12, 7, 1), (22, 7, 17)): mob("piglin", x, y, z, **bow)
 
 
+def twin_towers():
+    """Two towers with a bridge between their top floors, which crossbows shoot from."""
+    RED = "red_nether_bricks"
+    fill(B, (0, 23), (0, 0), (0, 23)); path((10, 13), (6, 23)); path((3, 20), (8, 9))
+    ring(B, 0, 23, 0, 23, 1, 4); crenel(0, 23, 0, 23, 5)
+    for x in (0, 21): tower(x, x+2, 21, 23, 6)
+    for x in (6, 17): fill(BAS, (x, x), (1, 5), (23, 23)); put(LN, x, 6, 23)
+    gate(10, 13, 23, 23, 3); put(C, 9, 4, 23); put(C, 14, 4, 23)
+    for x0 in (0, 16):
+        x1 = x0+7; fill(A, (x0, x1), (1, 17), (0, 7)); ring(B, x0, x1, 0, 7, 1, 12)
+        fill(RED, (x0+3, x0+4), (0, 0), (2, 7))
+        for y in (5, 9): fill(PL, (x0+1, x1-1), (y, y), (1, 6)); ring(P, x0, x1, 0, 7, y, y)
+        for x in (x0, x1):
+            for z in (0, 7): fill(BAS, (x, x), (1, 12), (z, z))
+        # A steep roof.
+        for i in range(4):
+            for d, xs, zs in (("east", (x0+i,)*2, (i, 7-i)), ("west", (x1-i,)*2, (i, 7-i)),
+                              ("south", (x0+i, x1-i), (i, i)), ("north", (x0+i, x1-i), (7-i, 7-i))):
+                fill(f"red_nether_brick_stairs[facing={d},half=bottom,shape=straight,waterlogged=false]", xs, (13+i, 13+i), zs)
+            for x in (x0+i, x1-i):
+                for z in (i, 7-i): put(RED, x, 13+i, z)
+        put(WL, x0+3, 17, 3); put(LN, x0+3, 18, 3)
+        fill(A, (x0+3, x0+4), (1, 3), (7, 7)); put(C, x0+2, 3, 7); put(C, x0+5, 3, 7)
+        for y in (7, 11):
+            for x in (x0+2, x0+5): put(GLOW, x, y, 7)
+            for z in (2, 5): put(GLOW, 0 if x0 == 0 else 23, y, z)
+        for y in (4, 8): put(HANG, x0+4, y, 4)
+    # The bridge.
+    fill(B, (8, 15), (9, 9), (2, 5)); fill(B, (8, 8), (7, 8), (2, 5)); fill(B, (15, 15), (7, 8), (2, 5)); fill(B, (9, 9), (8, 8), (2, 5)); fill(B, (14, 14), (8, 8), (2, 5))
+    for z in (2, 5):
+        for x in range(8, 16): put(WL if x in (8, 11, 12, 15) else FENCE, x, 10, z)
+        for x in (8, 15): put(LN, x, 11, z)
+    for x in (7, 16): fill(A, (x, x), (10, 11), (3, 4))
+    for x in (11, 12): put(HANG, x, 8, 3)
+    ladder(1, 1, 1, 9, "east"); ladder(22, 1, 1, 9, "west")
+    chest(3, 1, "south", 10); put("gold_block", 4, 10, 1); chest(20, 1, "south", 10); put("gold_block", 19, 10, 1)
+    put(BARREL, 5, 6, 1); put(BARREL, 6, 6, 1); put(BARREL, 6, 7, 1); cots(18, (2, 4))
+    # A shelter on each side of the yard.
+    for x0, x1, xp in ((1, 4, 4), (19, 22, 19)):
+        fill(CS, (x0, x1), (4, 4), (11, 17))
+        for z in (11, 17): fill(BAS, (xp, xp), (1, 3), (z, z))
+    cots(1, (12, 14, 16)); put(BARREL, 22, 1, 12); put(BARREL, 22, 1, 13); put(BARREL, 22, 2, 12); put(BARREL, 22, 1, 16)
+    put(FIRE, 17, 1, 20); portal(10, 13)
+    for x in (7, 16):
+        for z in (11, 18): post(x, z)
+    mob("piglin_brute", 4, 1, 4); mob("piglin_brute", 19, 10, 4)
+    for x, y, z in ((5, 1, 16), (18, 1, 15), (7, 1, 20), (16, 1, 21), (20, 1, 5)): mob("piglin", x, y, z, **sword)
+    for x, y, z in ((10, 10, 4), (13, 10, 4), (5, 10, 4)): mob("piglin", x, y, z, **bow)
+
+
+def ziggurat():
+    """A stepped pyramid with a shrine on top. Two doors beside the stairs lead to a treasury inside."""
+    RED = "red_nether_bricks"
+    fill(B, (0, 23), (0, 0), (0, 25)); path((9, 14), (15, 25)); path((3, 20), (16, 17))
+    ring(B, 0, 23, 15, 25, 1, 3); crenel(0, 23, 15, 25, 4); fill(A, (1, 22), (1, 4), (15, 15))
+    fill(B, (0, 23), (1, 3), (0, 14)); fill(RED, (0, 23), (4, 4), (0, 14))
+    fill(B, (1, 22), (4, 4), (1, 13)); fill(B, (3, 20), (5, 7), (0, 10)); fill(RED, (3, 20), (8, 8), (0, 10)); fill(B, (4, 19), (8, 8), (0, 9))
+    # Parapets with gaps to shoot through.
+    for x in range(0, 24):
+        if x not in (8, 9, 10, 11, 12, 13, 14, 15): put(WL if x % 3 == 0 or x == 23 else SL, x, 5, 14)
+    for z in range(0, 14):
+        for x in (0, 23): put(WL if z % 3 == 0 else SL, x, 5, z)
+    for z in range(0, 11):
+        for x in (3, 20): put(WL if z % 3 == 0 else SL, x, 9, z)
+    for x in (4, 5, 6, 7, 16, 17, 18, 19): put(SL, x, 9, 10)
+    # The great stair, cut into both steps.
+    for i in range(1, 9):
+        z = 15-i
+        fill(A, (10, 13), (i, 9), (z, z))
+        if i > 1: fill(B, (10, 13), (1, i-1), (z, z))
+        for x in range(10, 14): stair("north", x, i, z)
+    for x in (9, 14):
+        fill(C, (x, x), (1, 5), (14, 14)); put(FIRE, x, 6, 14)
+        fill(C, (x, x), (5, 9), (10, 10)); put(WL, x, 10, 10); put(LN, x, 11, 10)
+    # The shrine.
+    fill(A, (6, 17), (9, 12), (0, 5)); ring(B, 6, 17, 0, 5, 9, 12); fill(RED, (6, 17), (13, 13), (0, 5)); fill(B, (8, 15), (14, 14), (1, 4)); fill(RED, (10, 13), (15, 15), (2, 3))
+    for x in (11, 12): put(FIRE, x, 16, 2)
+    fill(A, (11, 12), (9, 11), (5, 5)); fill(RED, (11, 12), (8, 8), (1, 6))
+    for x in (6, 10, 13, 17): fill(BAS, (x, x), (9, 12), (5, 5))
+    for x in (6, 17): fill(BAS, (x, x), (9, 12), (0, 0)); put(WL, x, 14, 5); put(LN, x, 15, 5)
+    for x in (8, 15): fill(GLOW, (x, x), (10, 11), (5, 5)); put(HANG, x, 12, 3)
+    chest(9, 1, "south", 9); put("gold_block", 11, 9, 1); put("gold_block", 12, 9, 1); put("gilded_blackstone", 11, 10, 1); put("gilded_blackstone", 12, 10, 1)
+    # The treasury: a room behind each door, and a hall between them.
+    for x0, x1, dx in ((2, 7, 5), (16, 21, 18)):
+        fill(A, (x0, x1), (1, 3), (2, 12)); fill(P, (x0, x1), (0, 0), (2, 12))
+        fill(A, (dx, dx), (1, 2), (13, 14)); put(C, dx-1, 2, 14); put(C, dx+1, 2, 14); put(C, dx, 3, 14)
+        for z in (5, 9): put(HANG, x0+3, 3, z)
+    fill(A, (8, 15), (1, 3), (2, 5)); fill(RED, (8, 15), (0, 0), (2, 5))
+    for x in (8, 15):
+        for z in (2, 5): fill(BAS, (x, x), (1, 3), (z, z))
+    put(HANG, 11, 3, 4); chest(11, 2, "south"); chest(21, 3, "west"); put("gold_block", 10, 1, 2); put("gold_block", 13, 1, 2); put("gilded_blackstone", 12, 1, 2)
+    cots(2, (4, 6, 8)); put(BARREL, 21, 1, 11); put(BARREL, 21, 1, 12); put(BARREL, 20, 1, 12); put(BARREL, 21, 2, 12)
+    # The yard.
+    gate(10, 13, 25, 25, 3); portal(10, 20)
+    for x in (0, 23): fill(BAS, (x, x), (1, 5), (25, 25)); put(LN, x, 6, 25)
+    for x in (8, 15): fill(BAS, (x, x), (1, 5), (25, 25)); put(LN, x, 6, 25)
+    for x in (7, 16): post(x, 18); post(x, 23)
+    put(BARREL, 1, 1, 24); put(BARREL, 2, 1, 24); put(FIRE, 20, 1, 22)
+    mob("piglin_brute", 12, 1, 4); mob("piglin_brute", 11, 9, 3); mob("piglin_brute", 18, 1, 7)
+    for x, y, z in ((3, 1, 18), (20, 1, 18), (4, 1, 23), (5, 1, 9), (19, 1, 23)): mob("piglin", x, y, z, **sword)
+    for x, y, z in ((4, 5, 12), (19, 5, 12), (7, 9, 8), (16, 9, 8), (8, 5, 12)): mob("piglin", x, y, z, **bow)
+
+
 def fort():
     fill(B, (0, 31), (0, 0), (0, 31)); fill(P, (13, 18), (0, 0), (11, 31)); fill(P, (7, 24), (0, 0), (13, 16)); ring(B, 0, 31, 0, 31, 1, 6, 2); crenel(0, 31, 0, 31, 7)
     for x in (0, 26):
@@ -688,7 +791,9 @@ DESIGNS = [
     (5, "hoglin_pen", hoglin_pen, (24, 10, 24)),
     (5, "terraced_yard", terrace, (24, 14, 24)),
     (6, "stronghold", stronghold_back, (24, 16, 24)),
+    (6, "twin_towers", twin_towers, (24, 19, 24)),
     (7, "corner_stronghold", stronghold_corner, (24, 19, 24)),
+    (7, "ziggurat", ziggurat, (24, 17, 26)),
     (8, "fort", fort, (32, 18, 32)),
     (9, "full_fort", full_fort, (36, 19, 36)),
     (10, "citadel", citadel, (48, 26, 48)),

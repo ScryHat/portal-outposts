@@ -17,8 +17,8 @@ brutes. The guards don't follow anyone through the portal.
 | 3 | 4 watchposts | up to 15x14 | 3 | | 1 |
 | 4 | Outpost, ring fort, longhouse, trench | 20x20 | 4 | 1 | 1 |
 | 5 | Walled yard, smelting yard, hoglin pen, terraced yard | 24x24 | 6 | 2 | 2 |
-| 6 | Stronghold | 24x24 | 8 | 2 | 2 |
-| 7 | Corner stronghold | 24x24 | 10 | 3 | 3 |
+| 6 | Stronghold, twin towers | 24x24 | 8 | 2 | 2 |
+| 7 | Corner stronghold, ziggurat | up to 24x26 | 10 | 3 | 3 |
 | 8 | Fort | 32x32 | 14 | 4 | 4 |
 | 9 | Full fort | 36x36 | 15 | 5 | 6 |
 | 10 | Citadel | 48x48 | 16 | 6 | 6 |
@@ -26,8 +26,23 @@ brutes. The guards don't follow anyone through the portal.
 In the hoglin pen, two of the six are hoglins. Loot gets better at levels 5 and 8.
 
 Every design can come up, with bigger ones a bit less likely: each has 4 tickets up to level 3, 3 up to level 6 and 2
-above that. In a new world the highest level is 4. It goes up by one on day 13 and every 10 days after that, to 10 on
-day 63.
+above that. Bigger ones come as the world gets older. For the first five days there are only plain portals. Level 1 is
+added on day 5 and the others are spread evenly after that, up to level 10 on day 100. A portal keeps what it got when
+it was created. The chance of each level by the world's age:
+
+| Level | Day 0–4 | 5–15 | 16–26 | 27–36 | 37–47 | 48–57 | 58–68 | 69–78 | 79–89 | 90–99 | 100+ |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 100% | 50% | 17% | 10% | 8% | 6% | 6% | 5% | 5% | 5% | 5% |
+| 1 |  | 50% | 17% | 10% | 8% | 6% | 6% | 5% | 5% | 5% | 5% |
+| 2 |  |  | 67% | 40% | 31% | 25% | 23% | 22% | 21% | 21% | 20% |
+| 3 |  |  |  | 40% | 31% | 25% | 23% | 22% | 21% | 21% | 20% |
+| 4 |  |  |  |  | 23% | 19% | 17% | 16% | 16% | 15% | 15% |
+| 5 |  |  |  |  |  | 19% | 17% | 16% | 16% | 15% | 15% |
+| 6 |  |  |  |  |  |  | 9% | 8% | 8% | 8% | 8% |
+| 7 |  |  |  |  |  |  |  | 5% | 5% | 5% | 5% |
+| 8 |  |  |  |  |  |  |  |  | 3% | 3% | 2% |
+| 9 |  |  |  |  |  |  |  |  |  | 3% | 2% |
+| 10 |  |  |  |  |  |  |  |  |  |  | 2% |
 
 An outpost is only built on natural Nether ground. If there is anything else in the way, such as a player's build or a
 fortress, it tries a design one level down, and so on until one fits or only the portal is left. Next to what's left of

@@ -35,17 +35,17 @@ public record OutpostDesign(int level, String name) {
 			new OutpostDesign(5, "hoglin_pen"),
 			new OutpostDesign(5, "terraced_yard"),
 			new OutpostDesign(6, "stronghold"),
+			new OutpostDesign(6, "twin_towers"),
 			new OutpostDesign(7, "corner_stronghold"),
+			new OutpostDesign(7, "ziggurat"),
 			new OutpostDesign(8, "fort"),
 			new OutpostDesign(9, "full_fort"),
 			new OutpostDesign(10, "citadel"));
 
-	/** The highest level in a new world. */
-	private static final int FIRST_MAX_LEVEL = 4;
-	/** The highest level goes up by one every this many days, once the first days have passed. */
-	private static final int DAYS_PER_LEVEL = 10;
-	/** With these, everything is possible from day 63, when regional difficulty stops rising with age too. */
-	private static final int FIRST_DAYS = 3;
+	/** Until this day there are only plain portals. Then level 1 is added. */
+	private static final int FIRST_DAY = 5;
+	/** The day the highest level is added. The others are spread evenly in between. */
+	private static final int LAST_DAY = 100;
 
 	public Identifier structure() {
 		return PortalOutposts.id("outpost/" + name);
@@ -58,8 +58,10 @@ public record OutpostDesign(int level, String name) {
 
 	/** The highest level in a world this many days old. */
 	public static int maxLevel(long days) {
-		return (int) Math.clamp(FIRST_MAX_LEVEL + Math.floorDiv(days - FIRST_DAYS, DAYS_PER_LEVEL), FIRST_MAX_LEVEL,
-				MAX_LEVEL);
+		if (days < FIRST_DAY) {
+			return 0;
+		}
+		return (int) Math.min(MAX_LEVEL, 1 + (days - FIRST_DAY) * (MAX_LEVEL - 1) / (LAST_DAY - FIRST_DAY));
 	}
 
 	/** Any design up to this level. */

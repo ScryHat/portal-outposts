@@ -7,9 +7,9 @@ changelog in scryhat-mc-mods. Newest first.
 
 Ruined portals now lead to anything from some rubble to a citadel.
 
-- 22 outposts on 10 levels, picked at random with bigger ones a bit less likely, or sometimes just the portal. The
+- 24 outposts on 10 levels, picked at random with bigger ones a bit less likely, or sometimes just the portal. The
   original outpost is roomier, so its guards start further from the portal.
-- Bigger ones come as the world gets older: up to level 4 at first, up to level 10 from day 63.
+- They come as the world gets older: none for the first five days, then up to level 1, and up to level 10 from day 100.
   `portaloutposts:grow_with_age` (default `true`): game rule to have them all from the start.
 - Where an outpost doesn't fit, a smaller one is built.
 - Better loot from level 5, and again from level 8.
