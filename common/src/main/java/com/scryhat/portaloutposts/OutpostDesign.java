@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.Util;
 
 /**
  * One thing a ruined portal can lead to, from nothing extra at level 0 to a citadel at level 10. Its structure is
@@ -42,11 +43,6 @@ public record OutpostDesign(int level, String name) {
 			new OutpostDesign(9, "full_fort"),
 			new OutpostDesign(10, "citadel"));
 
-	/** Until this day there are only plain portals. Then level 1 is added. */
-	private static final int FIRST_DAY = 5;
-	/** The day the highest level is added. The others are spread evenly in between. */
-	private static final int LAST_DAY = 100;
-
 	public Identifier structure() {
 		return PortalOutposts.id("outpost/" + name);
 	}
@@ -56,17 +52,14 @@ public record OutpostDesign(int level, String name) {
 		return level <= 3 ? 4 : level <= 6 ? 3 : 2;
 	}
 
-	/** The highest level in a world this many days old. */
-	public static int maxLevel(long days) {
-		if (days < FIRST_DAY) {
-			return 0;
-		}
-		return (int) Math.min(MAX_LEVEL, 1 + (days - FIRST_DAY) * (MAX_LEVEL - 1) / (LAST_DAY - FIRST_DAY));
-	}
-
-	/** Any design up to this level. */
-	public static OutpostDesign roll(RandomSource random, int maxLevel) {
-		return roll(random, design -> design.level <= maxLevel);
+	/**
+	 * Any design up to this level.
+	 *
+	 * @param even whether all are equally likely, rather than by {@link #tickets()}
+	 */
+	public static OutpostDesign roll(RandomSource random, int maxLevel, boolean even) {
+		Predicate<OutpostDesign> allowed = design -> design.level <= maxLevel;
+		return even ? Util.getRandom(ALL.stream().filter(allowed).toList(), random) : roll(random, allowed);
 	}
 
 	/** A design one level down, for when this one doesn't fit. */

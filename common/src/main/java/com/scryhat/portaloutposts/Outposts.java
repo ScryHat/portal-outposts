@@ -6,16 +6,18 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import net.minecraft.advancements.predicates.MinMaxBounds;
-import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.BlockUtil;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.TraceableEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.level.Level;
@@ -28,6 +30,7 @@ import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRuleCategory;
 import net.minecraft.world.level.gamerules.GameRuleType;
 import net.minecraft.world.level.gamerules.GameRuleTypeVisitor;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
@@ -43,14 +46,16 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Outposts {
 	/** The highest level of outpost around new portals in the Nether that lead from a ruined portal. 0 turns them off. */
-	public static final GameRule<Integer> MAX_LEVEL = new GameRule<>(GameRuleCategory.SPAWNING, GameRuleType.INT,
-			new IntegerArgument(MinMaxBounds.Bounds.between(0, OutpostDesign.MAX_LEVEL)), GameRuleTypeVisitor::visitInteger,
-			Codec.intRange(0, OutpostDesign.MAX_LEVEL), value -> value, OutpostDesign.MAX_LEVEL, FeatureFlagSet.of());
+	public static final GameRule<Integer> MAX_LEVEL = number(0, OutpostDesign.MAX_LEVEL, OutpostDesign.MAX_LEVEL);
 
-	/** Bigger outposts have to wait until the world is older. */
-	public static final GameRule<Boolean> GROW_WITH_AGE = new GameRule<>(GameRuleCategory.SPAWNING, GameRuleType.BOOL,
-			BooleanArgument.INSTANCE, GameRuleTypeVisitor::visitBoolean, Codec.BOOL, value -> value ? 1 : 0, true,
-			FeatureFlagSet.of());
+	/** The {@link OutpostMode}. */
+	public static final GameRule<Integer> MODE = number(1, OutpostMode.values().length, OutpostMode.WORLD_AGE.number());
+
+	/** When every level is possible with {@link OutpostMode#WORLD_AGE}. */
+	public static final GameRule<Integer> DAYS_TO_MAX_LEVEL = number(1, 100_000, 100);
+
+	/** How much further away each level starts with {@link OutpostMode#DISTANCE}. */
+	public static final GameRule<Integer> BLOCKS_PER_LEVEL = number(1, 1_000_000, 500);
 
 	/** What an outpost may replace, besides air. */
 	public static final TagKey<Block> NATURAL = TagKey.create(Registries.BLOCK, PortalOutposts.id("natural"));
@@ -77,28 +82,80 @@ public final class Outposts {
 	/** Each loader calls this when its game rule registry is open. */
 	public static void register(BiConsumer<Identifier, GameRule<?>> registry) {
 		registry.accept(PortalOutposts.id("max_level"), MAX_LEVEL);
-		registry.accept(PortalOutposts.id("grow_with_age"), GROW_WITH_AGE);
+		registry.accept(PortalOutposts.id("mode"), MODE);
+		registry.accept(PortalOutposts.id("days_to_max_level"), DAYS_TO_MAX_LEVEL);
+		registry.accept(PortalOutposts.id("blocks_per_level"), BLOCKS_PER_LEVEL);
+	}
+
+	private static GameRule<Integer> number(int min, int max, int byDefault) {
+		return new GameRule<>(GameRuleCategory.SPAWNING, GameRuleType.INT,
+				new IntegerArgument(MinMaxBounds.Bounds.between(min, max)), GameRuleTypeVisitor::visitInteger,
+				Codec.intRange(min, max), value -> value, byDefault, FeatureFlagSet.of());
 	}
 
 	/**
 	 * Called when the game has created a portal, before anything arrives through it.
 	 *
+	 * @param traveler what goes through the portal
 	 * @param from the level the trip started in
 	 * @param entry a block of the portal it started at
 	 * @param corner the new portal's lowest portal block, on the negative side
 	 * @param axis the horizontal direction it's wide in
 	 */
-	public static void onPortalCreated(ServerLevel from, BlockPos entry, ServerLevel level, BlockPos corner,
-			Direction.Axis axis) {
+	public static void onPortalCreated(Entity traveler, ServerLevel from, BlockPos entry, ServerLevel level,
+			BlockPos corner, Direction.Axis axis) {
 		if (from.dimension() != Level.OVERWORLD || level.dimension() != Level.NETHER
 				|| level.getGameRules().get(MAX_LEVEL) == 0 || !isRuinedPortal(from, entry)) {
 			return;
 		}
-		int maxLevel = level.getGameRules().get(MAX_LEVEL);
-		if (level.getGameRules().get(GROW_WITH_AGE)) {
-			maxLevel = Math.min(maxLevel, OutpostDesign.maxLevel(from.getOverworldClockTime() / TICKS_PER_DAY));
+		ServerPlayer player = playerBehind(traveler);
+		boolean even = OutpostMode.byNumber(level.getGameRules().get(MODE)) == OutpostMode.CHAOS;
+		OutpostDesign design = OutpostDesign.roll(level.getRandom(), highestLevel(player, from, entry), even);
+		if (buildLargest(level, design, corner, axis) != OutpostDesign.NONE && player != null) {
+			OutpostPlayer finder = (OutpostPlayer) player;
+			finder.portaloutposts$setFound(finder.portaloutposts$found() + 1);
 		}
-		buildLargest(level, OutpostDesign.roll(level.getRandom(), maxLevel), corner, axis);
+	}
+
+	/**
+	 * The highest level that a ruined portal can lead to now.
+	 *
+	 * @param player who goes through it, or null if it's a mob or a thing on its own
+	 * @param level the level the ruined portal is in
+	 * @param entry where it is
+	 */
+	public static int highestLevel(@Nullable ServerPlayer player, ServerLevel level, BlockPos entry) {
+		GameRules rules = level.getGameRules();
+		int highest = switch (OutpostMode.byNumber(rules.get(MODE))) {
+			case WORLD_AGE -> OutpostMode.levelByAge(level.getOverworldClockTime() / TICKS_PER_DAY,
+					rules.get(DAYS_TO_MAX_LEVEL));
+			case DISTANCE -> {
+				BlockPos spawn = level.getRespawnData().pos();
+				yield OutpostMode.levelByDistance(Math.hypot(entry.getX() - spawn.getX(), entry.getZ() - spawn.getZ()),
+						rules.get(BLOCKS_PER_LEVEL));
+			}
+			case OUTPOSTS_FOUND -> OutpostMode.levelByFound(
+					player == null ? 0 : ((OutpostPlayer) player).portaloutposts$found());
+			case CHAOS -> OutpostDesign.MAX_LEVEL;
+		};
+		return Math.min(highest, rules.get(MAX_LEVEL));
+	}
+
+	/** The player itself, or who rides, threw or dropped this. */
+	@Nullable
+	private static ServerPlayer playerBehind(Entity traveler) {
+		if (traveler instanceof ServerPlayer player) {
+			return player;
+		}
+		if (traveler instanceof TraceableEntity thing && thing.getOwner() instanceof ServerPlayer owner) {
+			return owner;
+		}
+		for (Entity passenger : traveler.getPassengers()) {
+			if (passenger instanceof ServerPlayer player) {
+				return player;
+			}
+		}
+		return null;
 	}
 
 	/**

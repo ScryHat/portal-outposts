@@ -28,10 +28,18 @@ one of them is attacked first.
 
 In the hoglin pen, two of the six are hoglins. Loot gets better at levels 5 and 8.
 
-Every design can come up, with bigger ones a bit less likely: each has 4 tickets up to level 3, 3 up to level 6 and 2
-above that. Bigger ones come as the world gets older. For the first five days there are only plain portals. Level 1 is
-added on day 5 and the others are spread evenly after that, up to level 10 on day 100. A portal keeps what it got when
-it was created. The chance of each level by the world's age:
+Which designs can come up depends on the game rule `portaloutposts:mode`:
+
+| Mode | | Highest level |
+|---|---|---|
+| `1` | World age (default) | Only plain portals until day 5. Then level 1, rising evenly to 10 on day 100. |
+| `2` | Distance | One level per 500 blocks between the ruined portal and the world spawn: none closer than 500, 10 from 5,000. |
+| `3` | Outposts found | 1 for a player's first outpost, and one more for each they find. Plain portals don't count. Each player has their own count, and whoever goes through a ruined portal first decides. |
+| `4` | Chaos | 10 from the start, and every design is equally likely. |
+
+In the first three modes bigger ones are a bit less likely: each design has 4 tickets up to level 3, 3 up to level 6
+and 2 above that. A portal keeps what it got when it was created. The chance of each level by the world's age, in
+mode 1:
 
 | Level | Day 0–4 | 5–15 | 16–26 | 27–36 | 37–47 | 48–57 | 58–68 | 69–78 | 79–89 | 90–99 | 100+ |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -54,8 +62,10 @@ neither do ruined portals in the Nether.
 
 | Game rule | Default | |
 |---|---|---|
-| `portaloutposts:max_level` | `10` | The highest level, whatever the world's age. `0`: ruined portals lead to a plain portal, as in vanilla. |
-| `portaloutposts:grow_with_age` | `true` | When `false`, every level up to `max_level` is possible from the first day. |
+| `portaloutposts:mode` | `1` | See above. |
+| `portaloutposts:max_level` | `10` | The highest level in any mode. `0`: ruined portals lead to a plain portal, as in vanilla. |
+| `portaloutposts:days_to_max_level` | `100` | Mode 1: the day level 10 is added. The first 5% of that time has no outposts. |
+| `portaloutposts:blocks_per_level` | `500` | Mode 2: how many blocks further away each level starts. |
 
 On Fabric, both the server and every player need the mod: Fabric turns away clients that don't know a game rule the
 server has. On NeoForge only the server needs it.

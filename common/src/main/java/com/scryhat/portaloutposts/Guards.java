@@ -35,7 +35,7 @@ public final class Guards {
 		boolean anyone = false;
 		for (ServerPlayer player : level.players()) {
 			if (!player.isSpectator() && player.distanceToSqr(mob) < PLAYER_RANGE * PLAYER_RANGE) {
-				if (((Arrival) player).portaloutposts$justArrived()) {
+				if (((OutpostPlayer) player).portaloutposts$justArrived()) {
 					return true;
 				}
 				anyone = true;

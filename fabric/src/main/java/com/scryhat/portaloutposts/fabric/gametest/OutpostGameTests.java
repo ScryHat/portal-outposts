@@ -2,10 +2,14 @@ package com.scryhat.portaloutposts.fabric.gametest;
 
 import com.scryhat.portaloutposts.Guards;
 import com.scryhat.portaloutposts.OutpostDesign;
+import com.scryhat.portaloutposts.OutpostMode;
+import com.scryhat.portaloutposts.OutpostPlayer;
 import com.scryhat.portaloutposts.Outposts;
 import com.scryhat.portaloutposts.PortalOutposts;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,8 +18,10 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -34,6 +40,7 @@ import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
@@ -43,6 +50,8 @@ import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.level.levelgen.structure.structures.RuinedPortalPiece;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -173,7 +182,7 @@ public class OutpostGameTests {
 				helper.assertValueEqual(guards(nether, arrival), guards, "guards after the portal was rebuilt");
 			}
 		}
-		// Each has a 1 in 13 chance to be just a portal.
+		// Each has a 1 in 14 chance to be just a portal.
 		helper.assertTrue(built > 0, "no outposts");
 		helper.succeed();
 	}
@@ -272,15 +281,32 @@ public class OutpostGameTests {
 		int[] days = {0, 4, 5, 15, 16, 27, 37, 48, 58, 69, 79, 90, 99, 100, 10000};
 		int[] levels = {0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 10, 10};
 		for (int i = 0; i < days.length; i++) {
-			helper.assertValueEqual(OutpostDesign.maxLevel(days[i]), levels[i], "highest level on day " + days[i]);
+			helper.assertValueEqual(OutpostMode.levelByAge(days[i], 100), levels[i], "highest level on day " + days[i]);
 		}
+		helper.assertValueEqual(OutpostMode.levelByAge(0, 10), 0, "first day of 10");
+		helper.assertValueEqual(OutpostMode.levelByAge(9, 10), 9, "last day but one of 10");
+		helper.assertValueEqual(OutpostMode.levelByAge(10, 10), 10, "last day of 10");
+		helper.assertValueEqual(OutpostMode.levelByAge(1, 1), 10, "last day of 1");
+		helper.assertValueEqual(OutpostMode.levelByAge(1_000_000, 100_000), 10, "after the slowest rise");
+
+		int[] blocks = {0, 499, 500, 999, 1000, 4999, 5000, 40_000_000};
+		int[] byDistance = {0, 0, 1, 1, 2, 9, 10, 10};
+		for (int i = 0; i < blocks.length; i++) {
+			helper.assertValueEqual(OutpostMode.levelByDistance(blocks[i], 500), byDistance[i],
+					"highest level at " + blocks[i] + " blocks");
+		}
+		helper.assertValueEqual(OutpostMode.levelByFound(0), 1, "highest level for the first outpost");
+		helper.assertValueEqual(OutpostMode.levelByFound(9), 10, "highest level for the tenth outpost");
+		helper.assertValueEqual(OutpostMode.levelByFound(Integer.MAX_VALUE), 10, "highest level after many");
 
 		RandomSource random = RandomSource.create(1);
 		int rolls = 80000;
 		int[] rolled = new int[OutpostDesign.MAX_LEVEL + 1];
+		Map<OutpostDesign, Integer> evenly = new HashMap<>();
 		for (int i = 0; i < rolls; i++) {
-			rolled[OutpostDesign.roll(random, OutpostDesign.MAX_LEVEL).level()]++;
-			helper.assertTrue(OutpostDesign.roll(random, 4).level() <= 4, "over the limit");
+			rolled[OutpostDesign.roll(random, OutpostDesign.MAX_LEVEL, false).level()]++;
+			evenly.merge(OutpostDesign.roll(random, OutpostDesign.MAX_LEVEL, true), 1, Integer::sum);
+			helper.assertTrue(OutpostDesign.roll(random, 4, i % 2 == 0).level() <= 4, "over the limit");
 		}
 		// Out of 80 tickets.
 		int[] tickets = {4, 4, 16, 16, 12, 12, 6, 4, 2, 2, 2};
@@ -288,6 +314,9 @@ public class OutpostGameTests {
 			helper.assertTrue(Math.abs(rolled[level] - tickets[level] * 1000) < 500,
 					"level " + level + " came up " + rolled[level] + " times in " + rolls);
 		}
+		// All 25 designs, 3200 times each.
+		helper.assertValueEqual(evenly.size(), 25, "designs in chaos mode");
+		evenly.forEach((design, times) -> helper.assertTrue(Math.abs(times - 3200) < 400, design + " came up " + times + " times"));
 		helper.succeed();
 	}
 
@@ -309,22 +338,92 @@ public class OutpostGameTests {
 	public void gameRules(GameTestHelper helper) {
 		ServerLevel nether = nether(helper);
 		helper.assertValueEqual(Outposts.MAX_LEVEL.defaultValue(), 10, "default");
-		helper.assertValueEqual(Outposts.GROW_WITH_AGE.defaultValue(), true, "default");
+		helper.assertValueEqual(Outposts.MODE.defaultValue(), OutpostMode.WORLD_AGE.number(), "default");
+		helper.assertValueEqual(Outposts.DAYS_TO_MAX_LEVEL.defaultValue(), 100, "default");
+		helper.assertValueEqual(Outposts.BLOCKS_PER_LEVEL.defaultValue(), 500, "default");
 		for (int i = 0; i < 6; i++) {
 			BlockPos cave = netherPos(helper, 7200 + 20 * i);
 			makeCave(nether, cave);
 			int maxLevel = i < 3 ? 0 : 1;
-			BlockPos portal = arriveFromRuin(helper, cave, Direction.Axis.X, maxLevel, false);
+			BlockPos portal = arriveFromRuin(helper, cave, Direction.Axis.X, maxLevel, OutpostMode.CHAOS);
 			helper.assertTrue(guards(nether, portal) <= maxLevel, "too many guards for level " + maxLevel);
 			helper.assertTrue(maxLevel > 0 || bricks(nether, portal) == 0, "bricks");
 		}
 
 		// The test world never gets old.
-		helper.assertValueEqual(OutpostDesign.maxLevel(helper.getLevel().getOverworldClockTime() / 24000), 0, "level by age");
 		BlockPos newCave = netherPos(helper, 7500);
 		makeCave(nether, newCave);
-		BlockPos portal = arriveFromRuin(helper, newCave, Direction.Axis.X, 10, true);
+		BlockPos portal = arriveFromRuin(helper, newCave, Direction.Axis.X, 10, OutpostMode.WORLD_AGE);
 		helper.assertValueEqual(bricks(nether, portal), 0, "bricks in a new world");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void modes(GameTestHelper helper) {
+		ServerLevel overworld = helper.getLevel();
+		GameRules rules = overworld.getGameRules();
+		MinecraftServer server = overworld.getServer();
+		BlockPos spawn = overworld.getRespawnData().pos();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			helper.assertValueEqual(Outposts.highestLevel(player, overworld, spawn.offset(9000, 0, 0)), 0, "by age");
+
+			rules.set(Outposts.MODE, OutpostMode.DISTANCE.number(), server);
+			helper.assertValueEqual(Outposts.highestLevel(player, overworld, spawn.offset(0, 90, 400)), 0, "at 400 blocks");
+			helper.assertValueEqual(Outposts.highestLevel(player, overworld, spawn.offset(-300, 0, 400)), 1, "at 500 blocks");
+			helper.assertValueEqual(Outposts.highestLevel(null, overworld, spawn.offset(0, 0, -5000)), 10, "at 5000 blocks");
+			rules.set(Outposts.BLOCKS_PER_LEVEL, 1000, server);
+			helper.assertValueEqual(Outposts.highestLevel(player, overworld, spawn.offset(0, 0, -5000)), 5, "with 1000 a level");
+
+			rules.set(Outposts.MODE, OutpostMode.OUTPOSTS_FOUND.number(), server);
+			helper.assertValueEqual(Outposts.highestLevel(player, overworld, spawn), 1, "for the first");
+			((OutpostPlayer) player).portaloutposts$setFound(6);
+			helper.assertValueEqual(Outposts.highestLevel(player, overworld, spawn), 7, "after finding 6");
+			helper.assertValueEqual(Outposts.highestLevel(null, overworld, spawn), 1, "for a mob");
+
+			rules.set(Outposts.MODE, OutpostMode.CHAOS.number(), server);
+			helper.assertValueEqual(Outposts.highestLevel(player, overworld, spawn), 10, "in chaos");
+			rules.set(Outposts.MAX_LEVEL, 3, server);
+			helper.assertValueEqual(Outposts.highestLevel(player, overworld, spawn), 3, "with a limit");
+		} finally {
+			for (GameRule<Integer> rule : List.of(Outposts.MODE, Outposts.BLOCKS_PER_LEVEL, Outposts.MAX_LEVEL)) {
+				rules.set(rule, rule.defaultValue(), server);
+			}
+			server.getPlayerList().remove(player);
+		}
+		helper.succeed();
+	}
+
+	/** Only outposts count, not plain portals or second trips, and the count is kept. */
+	@GameTest(maxTicks = 200)
+	public void foundOutpostsAreCounted(GameTestHelper helper) {
+		ServerLevel nether = nether(helper);
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		int found = 0;
+		for (int i = 0; i < 8; i++) {
+			BlockPos cave = netherPos(helper, 8600 + 100 * i);
+			makeCave(nether, cave);
+			BlockPos entry = overworldPos(cave);
+			lightRuin(helper, helper.getLevel(), entry, Direction.Axis.X);
+			BlockPos portal = BlockPos.containing(
+					enter(helper.getLevel(), player, entry, 4, OutpostMode.OUTPOSTS_FOUND).position());
+			found += bricks(nether, portal) > 0 ? 1 : 0;
+			helper.assertValueEqual(((OutpostPlayer) player).portaloutposts$found(), found, "found after trip " + i);
+			enter(helper.getLevel(), player, entry, 4, OutpostMode.OUTPOSTS_FOUND);
+			helper.assertValueEqual(((OutpostPlayer) player).portaloutposts$found(), found, "found after a second trip");
+		}
+		helper.assertTrue(found > 0, "no outposts");
+
+		TagValueOutput saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, nether.registryAccess());
+		player.saveWithoutId(saved);
+		ServerPlayer other = helper.makeMockServerPlayerInLevel();
+		other.restoreFrom(player, false);
+		helper.assertValueEqual(((OutpostPlayer) other).portaloutposts$found(), found, "found after death");
+		((OutpostPlayer) player).portaloutposts$setFound(0);
+		player.load(TagValueInput.create(ProblemReporter.DISCARDING, nether.registryAccess(), saved.buildResult()));
+		helper.assertValueEqual(((OutpostPlayer) player).portaloutposts$found(), found, "found after loading");
+		nether.getServer().getPlayerList().remove(player);
+		nether.getServer().getPlayerList().remove(other);
 		helper.succeed();
 	}
 
@@ -402,14 +501,14 @@ public class OutpostGameTests {
 
 	/** Makes the first trip from a ruined portal to this place. Returns a block of the portal it arrives in. */
 	private static BlockPos arriveFromRuin(GameTestHelper helper, BlockPos cave, Direction.Axis axis) {
-		return arriveFromRuin(helper, cave, axis, 4, false);
+		return arriveFromRuin(helper, cave, axis, 4, OutpostMode.CHAOS);
 	}
 
 	private static BlockPos arriveFromRuin(GameTestHelper helper, BlockPos cave, Direction.Axis axis, int maxLevel,
-			boolean growWithAge) {
+			OutpostMode mode) {
 		BlockPos portal = overworldPos(cave);
 		lightRuin(helper, helper.getLevel(), portal, axis);
-		return BlockPos.containing(enter(helper.getLevel(), portal, maxLevel, growWithAge).position());
+		return BlockPos.containing(enter(helper.getLevel(), pig(helper.getLevel()), portal, maxLevel, mode).position());
 	}
 
 	/** Repairs and lights a ruined portal, recorded as world generation would. Its lowest portal block is here. */
@@ -464,20 +563,24 @@ public class OutpostGameTests {
 	}
 
 	private static TeleportTransition enter(ServerLevel level, BlockPos portal) {
-		return enter(level, portal, 4, false);
+		return enter(level, pig(level), portal, 4, OutpostMode.CHAOS);
 	}
 
-	private static TeleportTransition enter(ServerLevel level, BlockPos portal, int maxLevel, boolean growWithAge) {
-		Entity pig = EntityTypes.PIG.create(level, EntitySpawnReason.COMMAND);
-		pig.setPos(portal.getX() + 0.5, portal.getY(), portal.getZ() + 0.5);
+	private static Entity pig(ServerLevel level) {
+		return EntityTypes.PIG.create(level, EntitySpawnReason.COMMAND);
+	}
+
+	private static TeleportTransition enter(ServerLevel level, Entity traveler, BlockPos portal, int maxLevel,
+			OutpostMode mode) {
+		traveler.setPos(portal.getX() + 0.5, portal.getY(), portal.getZ() + 0.5);
 		GameRules rules = level.getGameRules();
 		rules.set(Outposts.MAX_LEVEL, maxLevel, level.getServer());
-		rules.set(Outposts.GROW_WITH_AGE, growWithAge, level.getServer());
+		rules.set(Outposts.MODE, mode.number(), level.getServer());
 		try {
-			return ((NetherPortalBlock) Blocks.NETHER_PORTAL).getPortalDestination(level, pig, portal);
+			return ((NetherPortalBlock) Blocks.NETHER_PORTAL).getPortalDestination(level, traveler, portal);
 		} finally {
 			rules.set(Outposts.MAX_LEVEL, Outposts.MAX_LEVEL.defaultValue(), level.getServer());
-			rules.set(Outposts.GROW_WITH_AGE, Outposts.GROW_WITH_AGE.defaultValue(), level.getServer());
+			rules.set(Outposts.MODE, Outposts.MODE.defaultValue(), level.getServer());
 		}
 	}
 

@@ -1,7 +1,7 @@
 package com.scryhat.portaloutposts.mixin;
 
-import com.scryhat.portaloutposts.Arrival;
 import com.scryhat.portaloutposts.Guards;
+import com.scryhat.portaloutposts.OutpostPlayer;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -19,6 +19,6 @@ abstract class ServerGamePacketListenerImplMixin {
 
 	@Inject(method = "handleAcceptPlayerLoad", at = @At("TAIL"))
 	private void portaloutposts$loaded(ServerboundPlayerLoadedPacket packet, CallbackInfo info) {
-		((Arrival) player).portaloutposts$arrive(Guards.GRACE_TICKS);
+		((OutpostPlayer) player).portaloutposts$arrive(Guards.GRACE_TICKS);
 	}
 }

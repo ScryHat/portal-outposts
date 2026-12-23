@@ -9,8 +9,13 @@ Ruined portals now lead to anything from some rubble to a citadel.
 
 - 24 outposts on 10 levels, picked at random with bigger ones a bit less likely, or sometimes just the portal. The
   original outpost is roomier, so its guards start further from the portal.
-- They come as the world gets older: none for the first five days, then up to level 1, and up to level 10 from day 100.
-  `portaloutposts:grow_with_age` (default `true`): game rule to have them all from the start.
+- Four modes for how big they get, with the game rule `portaloutposts:mode`:
+  - `1`, world age (default): none for the first five days, then up to level 1, and up to level 10 from day 100.
+    `portaloutposts:days_to_max_level` (default `100`) changes how long that takes.
+  - `2`, distance: one level per 500 blocks between the ruined portal and the world spawn.
+    `portaloutposts:blocks_per_level` (default `500`) changes that.
+  - `3`, outposts found: each one a player finds raises the highest level by one for them.
+  - `4`, chaos: any of them from the start, all equally likely.
 - Where an outpost doesn't fit, a smaller one is built.
 - Guards of a new outpost don't react until 4 seconds after you arrive and finish loading, unless you attack one.
 - Better loot from level 5, and again from level 8.

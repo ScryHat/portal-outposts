@@ -30,7 +30,7 @@ abstract class NetherPortalBlockMixin {
 		Optional<BlockUtil.FoundRectangle> created = original.call(forcer, origin, axis);
 		if (entity.level() instanceof ServerLevel from) {
 			created.ifPresent(portal ->
-					Outposts.onPortalCreated(from, portalEntryPos, newLevel, portal.minCorner, axis));
+					Outposts.onPortalCreated(entity, from, portalEntryPos, newLevel, portal.minCorner, axis));
 		}
 		return created;
 	}
