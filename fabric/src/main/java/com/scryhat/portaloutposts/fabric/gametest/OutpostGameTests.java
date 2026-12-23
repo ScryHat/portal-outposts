@@ -1,5 +1,6 @@
 package com.scryhat.portaloutposts.fabric.gametest;
 
+import com.scryhat.portaloutposts.Guards;
 import com.scryhat.portaloutposts.OutpostDesign;
 import com.scryhat.portaloutposts.Outposts;
 import com.scryhat.portaloutposts.PortalOutposts;
@@ -12,7 +13,9 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -41,6 +44,7 @@ import net.minecraft.world.level.levelgen.structure.structures.RuinedPortalPiece
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * What is built around portals the game creates. Each test has its own spot in the Nether. These also pass with
@@ -76,6 +80,8 @@ public class OutpostGameTests {
 			BoundingBox box = Outposts.build(nether, design, portal, axis);
 			helper.assertTrue(box != null, design + " didn't fit");
 			assertPortal(helper, nether, portal, axis);
+			// So that they walk around and get into trouble if they can.
+			nether.getEntitiesOfClass(Mob.class, AABB.of(box)).forEach(guard -> guard.addTag(Guards.AWAKE_TAG));
 			checks.add(() -> checkDesign(helper, nether, design, portal, axis, box, reach));
 		}
 		helper.runAfterDelay(100, () -> {
@@ -170,6 +176,76 @@ public class OutpostGameTests {
 		// Each has a 1 in 13 chance to be just a portal.
 		helper.assertTrue(built > 0, "no outposts");
 		helper.succeed();
+	}
+
+	/** They wait for a player's loading screen, and then a bit longer. */
+	@GameTest(maxTicks = 400)
+	public void guardsWaitForPlayers(GameTestHelper helper) {
+		ServerLevel nether = nether(helper);
+		BlockPos portal = netherPos(helper, 8000);
+		List<Mob> guards = waitingGuards(helper, nether, portal);
+		List<Vec3> places = guards.stream().map(Entity::position).toList();
+		ServerPlayer[] player = new ServerPlayer[1];
+		helper.runAfterDelay(20, () -> {
+			assertAwake(helper, guards, 0, "with nobody there");
+			player[0] = helper.makeMockServerPlayerInLevel();
+			player[0].teleport(new TeleportTransition(nether, Vec3.atBottomCenterOf(portal.offset(1, 0, 1)), Vec3.ZERO, 0, 0,
+					TeleportTransition.DO_NOTHING));
+		});
+		helper.runAfterDelay(140, () -> {
+			helper.assertTrue(player[0].level() == nether, "player should be in the Nether");
+			assertAwake(helper, guards, 0, "during the loading screen");
+			player[0].connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+		});
+		helper.runAfterDelay(140 + Guards.GRACE_TICKS - 5, () -> {
+			assertAwake(helper, guards, 0, "too early");
+			for (int i = 0; i < guards.size(); i++) {
+				helper.assertTrue(guards.get(i).position().distanceTo(places.get(i)) < 0.1, "moved: " + guards.get(i));
+			}
+		});
+		helper.runAfterDelay(140 + Guards.GRACE_TICKS + 5, () -> {
+			nether.getServer().getPlayerList().remove(player[0]);
+			assertAwake(helper, guards, guards.size(), "after the wait");
+			guards.forEach(Entity::discard);
+			force(nether, portal, REACH, false);
+			helper.succeed();
+		});
+	}
+
+	@GameTest
+	public void attackWakesGuards(GameTestHelper helper) {
+		ServerLevel nether = nether(helper);
+		BlockPos portal = netherPos(helper, 8300);
+		List<Mob> guards = waitingGuards(helper, nether, portal);
+		Mob attacker = EntityTypes.PIG.create(nether, EntitySpawnReason.COMMAND);
+		attacker.setPos(Vec3.atBottomCenterOf(portal));
+		helper.runAfterDelay(5, () -> {
+			assertAwake(helper, guards, 0, "before the attack");
+			guards.getFirst().hurtServer(nether, nether.damageSources().mobAttack(attacker), 1);
+		});
+		helper.runAfterDelay(10, () -> {
+			assertAwake(helper, guards, guards.size(), "after the attack");
+			guards.forEach(Entity::discard);
+			force(nether, portal, REACH, false);
+			helper.succeed();
+		});
+	}
+
+	private static List<Mob> waitingGuards(GameTestHelper helper, ServerLevel nether, BlockPos portal) {
+		OutpostDesign design = OutpostDesign.ALL.stream().filter(d -> d.name().equals("outpost")).findFirst().orElseThrow();
+		makeWilds(nether, portal, REACH, 8);
+		buildPortal(nether, portal, Direction.Axis.X);
+		force(nether, portal, REACH, true);
+		BoundingBox box = Outposts.build(nether, design, portal, Direction.Axis.X);
+		List<Mob> guards = nether.getEntitiesOfClass(Mob.class, AABB.of(box),
+				mob -> mob.entityTags().contains(Outposts.GUARD_TAG));
+		helper.assertValueEqual(guards.size(), 5, "guards");
+		return guards;
+	}
+
+	private static void assertAwake(GameTestHelper helper, List<Mob> guards, int expected, String when) {
+		helper.assertValueEqual((int) guards.stream().filter(guard -> guard.entityTags().contains(Guards.AWAKE_TAG)).count(),
+				expected, "guards awake " + when);
 	}
 
 	/** Something further away stops only what would reach it. */

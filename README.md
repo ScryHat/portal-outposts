@@ -9,6 +9,9 @@ one in the Nether, if there is none nearby to lead to. When that trip starts at 
 random outpost around the new portal at that moment, guarded by piglins. Gold armor calms the piglins, but not the
 brutes. The guards don't follow anyone through the portal.
 
+The guards of a new outpost stand still until 4 seconds after the first player has arrived and finished loading, unless
+one of them is attacked first.
+
 | Level | Designs | Size | Piglins | Brutes | Chests |
 |---|---|---|---|---|---|
 | 0 | Just the portal | | | | |
