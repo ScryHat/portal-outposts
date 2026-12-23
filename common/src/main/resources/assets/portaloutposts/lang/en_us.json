@@ -1,0 +1,4 @@
+{
+	"gamerule.portaloutposts.outposts": "Outposts behind ruined portals",
+	"gamerule.portaloutposts.outposts.description": "If on, a repaired ruined portal in the Overworld leads to a piglin outpost, built around the portal the game creates in the Nether."
+}

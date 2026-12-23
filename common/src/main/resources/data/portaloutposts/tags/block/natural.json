@@ -1,0 +1,31 @@
+{
+	"values": [
+		"#minecraft:base_stone_nether",
+		"#minecraft:nylium",
+		"#minecraft:soul_fire_base_blocks",
+		"#minecraft:fire",
+		"#minecraft:wart_blocks",
+		"minecraft:lava",
+		"minecraft:gravel",
+		"minecraft:magma_block",
+		"minecraft:glowstone",
+		"minecraft:shroomlight",
+		"minecraft:nether_quartz_ore",
+		"minecraft:nether_gold_ore",
+		"minecraft:ancient_debris",
+		"minecraft:crimson_stem",
+		"minecraft:warped_stem",
+		"minecraft:crimson_fungus",
+		"minecraft:warped_fungus",
+		"minecraft:crimson_roots",
+		"minecraft:warped_roots",
+		"minecraft:nether_sprouts",
+		"minecraft:weeping_vines",
+		"minecraft:weeping_vines_plant",
+		"minecraft:twisting_vines",
+		"minecraft:twisting_vines_plant",
+		"minecraft:brown_mushroom",
+		"minecraft:red_mushroom",
+		"minecraft:bone_block"
+	]
+}
