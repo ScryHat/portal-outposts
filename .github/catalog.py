@@ -125,7 +125,7 @@ def new_mod_readme():
 
 - **Source code:** <{SOURCE}>
 - **Loaders:** Fabric and NeoForge (one jar per loader)
-- **Side:** only needed on the server, or in single player
+- **Side:** on Fabric, needed on both the server and every client; on NeoForge, only on the server
 
 ## Downloads
 
@@ -205,7 +205,7 @@ def publish(catalog, props, jars):
     else:
         details = (f"# {NAME} for Minecraft {mc}\n\nJars in this folder are for **Minecraft: Java Edition {mc}**. "
                    f"Back to [{NAME}](../README.md).\n\n| Mod version | Fabric | NeoForge |\n|---|---|---|\n\n"
-                   f"Only needed on the server, or in single player.\n\n{requirements_md(props)}## Changelog\n")
+                   f"On Fabric, needed on both the server and every client. On NeoForge, only the server needs it.\n\n{requirements_md(props)}## Changelog\n")
     lines, start, end = table(details, "| Mod version | Fabric | NeoForge |")
     rows = {cells(line)[0]: line for line in lines[start:end]}
     rows[version] = f"| {version} | [{fabric}]({fabric}) | [{neoforge}]({neoforge}) |\n"
@@ -221,7 +221,7 @@ def publish(catalog, props, jars):
 
     # mod.json, read by the download site: requirements per Minecraft version.
     site = json.loads(metadata.read_text(encoding="utf-8")) if metadata.exists() else {
-        "name": NAME, "description": SUMMARY, "source": SOURCE, "side": "server", "requirements": {}}
+        "name": NAME, "description": SUMMARY, "source": SOURCE, "side": "both", "requirements": {}}
     if newest_for_mc:
         java = {"name": "Java", "min": props["java_version"]}
         site["requirements"][mc] = {

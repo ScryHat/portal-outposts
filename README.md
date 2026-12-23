@@ -3,8 +3,6 @@
 A Minecraft 26.4.1 mod for **Fabric** and **NeoForge**, built from one codebase with
 [Architectury](https://docs.architectury.dev/) (build tooling only: players don't need Architectury API).
 
-**Status:** in development, not released yet.
-
 ## What it changes
 Repaired ruined portals in the Overworld lead to a hostile outpost. In vanilla, the first trip through a portal creates
 one in the Nether, if there is none nearby to lead to. When that trip starts at a ruined portal, this mod builds a
@@ -19,7 +17,8 @@ anywhere but in a ruined portal never lead to a new one, and neither do ruined p
 |---|---|---|
 | `portaloutposts:outposts` | `true` | Ruined portals lead to a plain portal, as in vanilla. |
 
-Only the server needs the mod.
+On Fabric, both the server and every player need the mod: Fabric turns away clients that don't know a game rule the
+server has. On NeoForge only the server needs it.
 
 ### With Travel Restrictions
 Neither mod needs the other, but they are made to be used together. By default
