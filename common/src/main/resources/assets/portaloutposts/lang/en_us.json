@@ -1,4 +1,6 @@
 {
-	"gamerule.portaloutposts.outposts": "Outposts behind ruined portals",
-	"gamerule.portaloutposts.outposts.description": "If on, a repaired ruined portal in the Overworld leads to a piglin outpost, built around the portal the game creates in the Nether."
+	"gamerule.portaloutposts.max_level": "Outpost level limit",
+	"gamerule.portaloutposts.max_level.description": "Repaired ruined portals in the Overworld lead to a random piglin outpost, built around the portal the game creates in the Nether. This is the highest level, from 1 (some rubble) to 10 (a citadel). 0 turns outposts off.",
+	"gamerule.portaloutposts.grow_with_age": "Outposts grow with the world's age",
+	"gamerule.portaloutposts.grow_with_age.description": "If on, new outposts go up to level 4 at first, and up to a higher level every 10 days from day 13, until level 10 on day 63."
 }

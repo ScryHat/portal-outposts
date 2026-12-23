@@ -1,20 +1,27 @@
 package com.scryhat.portaloutposts.fabric.gametest;
 
+import com.scryhat.portaloutposts.OutpostDesign;
 import com.scryhat.portaloutposts.Outposts;
 import com.scryhat.portaloutposts.PortalOutposts;
+import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.piglin.PiglinBrute;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -23,6 +30,7 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -38,77 +46,170 @@ import net.minecraft.world.phys.AABB;
  * Travel Restrictions installed: put its jar in {@code fabric/build/gametest/mods}.
  */
 public class OutpostGameTests {
-	/** Reaches past the outpost on every side, whichever way it's turned. */
-	private static final int REACH = 11;
+	/** Reaches past outposts of up to level 4, the highest in a new world, on every side. */
+	private static final int REACH = 15;
 
-	/** A trip from the Overworld to a small cave with lava around it, and a second trip after the portal broke. */
-	@GameTest(maxTicks = 200)
-	public void firstTripBuildsAnOutpost(GameTestHelper helper) {
-		ServerLevel overworld = helper.getLevel();
+	/** By level: guards other than brutes, brutes and chests. */
+	private static final List<int[]> GUARDS = List.of(new int[] {0, 0, 0}, new int[] {1, 0, 0}, new int[] {2, 0, 0},
+			new int[] {3, 0, 1}, new int[] {4, 1, 1}, new int[] {6, 2, 2}, new int[] {8, 2, 2}, new int[] {10, 3, 3},
+			new int[] {14, 4, 4}, new int[] {15, 5, 6}, new int[] {16, 6, 6});
+
+	/** Every design, in ground full of lava and holes, both ways round. */
+	@GameTest(maxTicks = 400)
+	public void everyDesign(GameTestHelper helper) {
 		ServerLevel nether = nether(helper);
-		BlockPos cave = netherPos(helper, 6000);
-		makeCave(nether, cave);
-		force(nether, cave, true);
-
-		BlockPos portal = overworldPos(cave);
-		lightRuin(helper, overworld, portal, Direction.Axis.X);
-		TeleportTransition trip = enter(overworld, portal);
-		helper.assertValueEqual(trip.newLevel().dimension(), Level.NETHER, "destination");
-		BlockPos arrival = BlockPos.containing(trip.position());
-		helper.assertTrue(nether.getBlockState(arrival).is(Blocks.NETHER_PORTAL), "should arrive in the portal, not at " + arrival);
-		assertPortal(helper, nether, arrival, Direction.Axis.X);
-		List<BlockPos> chests = chests(nether, arrival);
-		helper.assertValueEqual(chests.size(), 1, "chests");
-
-		helper.runAfterDelay(60, () -> {
-			assertPortal(helper, nether, arrival, Direction.Axis.X);
-			List<AbstractPiglin> guards = guards(nether, arrival);
-			helper.assertValueEqual(guards.size(), 5, "guards");
-			helper.assertValueEqual(guards.stream().filter(PiglinBrute.class::isInstance).count(), 1L, "brutes");
-			for (AbstractPiglin guard : guards) {
-				helper.assertFalse(guard.getMainHandItem().isEmpty(), "unarmed " + guard);
-				helper.assertTrue(guard.isPersistenceRequired(), "would despawn: " + guard);
-				helper.assertFalse(guard.canUsePortal(false), "would leave through the portal: " + guard);
-				helper.assertTrue(guard.isAlive() && !guard.isOnFire() && !guard.isInWall(), "in trouble: " + guard);
+		int offset = 10000;
+		List<Runnable> checks = new ArrayList<>();
+		for (OutpostDesign design : OutpostDesign.ALL) {
+			if (design == OutpostDesign.NONE) {
+				continue;
 			}
-			helper.assertValueEqual(count(nether, arrival, 5, Blocks.LAVA), 0, "lava in the courtyard");
+			Direction.Axis axis = design.name().length() % 2 == 0 ? Direction.Axis.X : Direction.Axis.Z;
+			BlockPos portal = netherPos(helper, offset += 200);
+			Vec3i size = nether.getStructureTemplateManager().get(design.structure()).orElseThrow().getSize();
+			int reach = Math.max(size.getX(), size.getZ()) - 4;
+			makeWilds(nether, portal, reach, size.getY());
+			buildPortal(nether, portal, axis);
+			force(nether, portal, reach, true);
 
-			ChestBlockEntity chest = (ChestBlockEntity) nether.getBlockEntity(chests.getFirst());
-			helper.assertValueEqual(chest.getLootTable().identifier(), PortalOutposts.id("chests/outpost"), "loot table");
-			chest.unpackLootTable(null);
-			helper.assertFalse(chest.isEmpty(), "chest is empty");
-			chest.clearContent();
-
-			// Leads to the same portal, and then to a new one inside the old walls.
-			enter(overworld, portal);
-			helper.assertValueEqual(guards(nether, arrival).size(), 5, "guards after a second trip");
-			nether.setBlockAndUpdate(arrival, Blocks.AIR.defaultBlockState());
-			helper.assertFalse(nether.getBlockState(arrival.above()).is(Blocks.NETHER_PORTAL), "portal should be out");
-			enter(overworld, portal);
-			helper.assertValueEqual(guards(nether, arrival).size(), 5, "guards after the portal was rebuilt");
-			helper.assertTrue(chests(nether, arrival).stream().allMatch(pos ->
-					((ChestBlockEntity) nether.getBlockEntity(pos)).getLootTable() == null), "chest restocked");
-
-			guards(nether, arrival).forEach(Entity::discard);
-			force(nether, cave, false);
+			BoundingBox box = Outposts.build(nether, design, portal, axis);
+			helper.assertTrue(box != null, design + " didn't fit");
+			assertPortal(helper, nether, portal, axis);
+			checks.add(() -> checkDesign(helper, nether, design, portal, axis, box, reach));
+		}
+		helper.runAfterDelay(100, () -> {
+			checks.forEach(Runnable::run);
 			helper.succeed();
 		});
 	}
 
-	@GameTest
-	public void bothDirections(GameTestHelper helper) {
-		ServerLevel nether = nether(helper);
-		int offset = 6100;
-		for (Direction.Axis axis : List.of(Direction.Axis.X, Direction.Axis.Z)) {
-			// Which way it faces is random, so a few of each.
-			for (int i = 0; i < 4; i++) {
-				BlockPos cave = netherPos(helper, offset += 100);
-				makeCave(nether, cave);
-				BlockPos portal = arriveFromRuin(helper, cave, axis);
-				assertPortal(helper, nether, portal, axis);
-				helper.assertValueEqual(chests(nether, portal).size(), 1, "chests around a portal along " + axis);
-				helper.assertValueEqual(count(nether, portal, 6, Blocks.LAVA), 0, "lava around a portal along " + axis);
+	private static void checkDesign(GameTestHelper helper, ServerLevel nether, OutpostDesign design, BlockPos portal,
+			Direction.Axis axis, BoundingBox box, int reach) {
+		String name = design.name();
+		assertPortal(helper, nether, portal, axis);
+
+		AABB area = AABB.of(box);
+		List<Mob> guards = nether.getEntitiesOfClass(Mob.class, area.inflate(2),
+				mob -> mob.entityTags().contains(Outposts.GUARD_TAG));
+		int[] expected = GUARDS.get(design.level());
+		boolean hoglins = name.equals("hoglin_pen");
+		helper.assertValueEqual(guards.size(), expected[0] + expected[1], "guards of " + name);
+		helper.assertValueEqual(guards.stream().filter(PiglinBrute.class::isInstance).count(), (long) expected[1],
+				"brutes of " + name);
+		helper.assertValueEqual(guards.stream().filter(Hoglin.class::isInstance).count(), hoglins ? 2L : 0L,
+				"hoglins of " + name);
+		for (Mob guard : guards) {
+			String what = guard + " of " + name;
+			helper.assertTrue(guard instanceof Hoglin || !guard.getMainHandItem().isEmpty(), "unarmed: " + what);
+			helper.assertTrue(guard.isPersistenceRequired(), "would despawn: " + what);
+			helper.assertFalse(guard.canUsePortal(false), "would leave through the portal: " + what);
+			helper.assertFalse(guard.isOnFire(), "on fire: " + what);
+			helper.assertFalse(guard.isInWall(), "stuck in " + nether.getBlockState(guard.blockPosition().above()) + ": " + what);
+			helper.assertTrue(guard.getHealth() == guard.getMaxHealth(), "hurt: " + what);
+		}
+
+		int chests = 0;
+		int floor = portal.getY() - 1;
+		for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+			BlockState state = nether.getBlockState(pos);
+			helper.assertTrue(state.getFluidState().isEmpty(), "lava in " + name + " at " + pos);
+			helper.assertFalse(state.is(Blocks.STRUCTURE_VOID), "structure void in " + name);
+			helper.assertTrue(pos.getY() != floor || name.equals("trench") || !state.canBeReplaced(),
+					"hole in the floor of " + name + " at " + pos);
+			if (nether.getBlockEntity(pos) instanceof ChestBlockEntity chest) {
+				chests++;
+				String loot = design.level() <= 4 ? "outpost" : design.level() <= 7 ? "stronghold" : "fort";
+				helper.assertValueEqual(chest.getLootTable().identifier(), PortalOutposts.id("chests/" + loot),
+						"loot table in " + name);
+				chest.unpackLootTable(null);
+				helper.assertFalse(chest.isEmpty(), "chest is empty in " + name);
 			}
+		}
+		helper.assertValueEqual(chests, expected[2], "chests of " + name);
+		helper.assertTrue(nether.getEntitiesOfClass(ItemEntity.class, area).stream()
+				.noneMatch(item -> item.getItem().is(Items.LANTERN) || item.getItem().is(Items.LADDER)),
+				"something fell off in " + name);
+
+		// If the portal broke, a new one next to it wouldn't bring more guards.
+		helper.assertValueEqual(Outposts.buildLargest(nether, design, portal.offset(3, 0, 3), axis), OutpostDesign.NONE,
+				"built again next to " + name);
+
+		guards.forEach(Entity::discard);
+		force(nether, portal, reach, false);
+	}
+
+	/** Real trips from the Overworld to small caves with lava around them, and second trips after the portals broke. */
+	@GameTest(maxTicks = 200)
+	public void firstTripBuildsAnOutpost(GameTestHelper helper) {
+		ServerLevel overworld = helper.getLevel();
+		ServerLevel nether = nether(helper);
+		int offset = 6000;
+		int built = 0;
+		for (int i = 0; i < 8; i++) {
+			Direction.Axis axis = i % 2 == 0 ? Direction.Axis.X : Direction.Axis.Z;
+			BlockPos cave = netherPos(helper, offset += 100);
+			makeCave(nether, cave);
+			BlockPos arrival = arriveFromRuin(helper, cave, axis);
+			helper.assertTrue(nether.getBlockState(arrival).is(Blocks.NETHER_PORTAL), "should arrive in the portal, not at " + arrival);
+			assertPortal(helper, nether, arrival, axis);
+			int guards = guards(nether, arrival);
+			built += guards > 0 ? 1 : 0;
+
+			// Leads to the same portal, and then to a new one next to it.
+			BlockPos portal = overworldPos(cave);
+			enter(overworld, portal);
+			helper.assertValueEqual(guards(nether, arrival), guards, "guards after a second trip");
+			if (guards > 0) {
+				nether.setBlockAndUpdate(arrival, Blocks.AIR.defaultBlockState());
+				helper.assertFalse(nether.getBlockState(arrival.above()).is(Blocks.NETHER_PORTAL), "portal should be out");
+				enter(overworld, portal);
+				helper.assertValueEqual(guards(nether, arrival), guards, "guards after the portal was rebuilt");
+			}
+		}
+		// Each has a 1 in 13 chance to be just a portal.
+		helper.assertTrue(built > 0, "no outposts");
+		helper.succeed();
+	}
+
+	/** Something further away stops only what would reach it. */
+	@GameTest
+	public void smallerWhereThereIsLessRoom(GameTestHelper helper) {
+		ServerLevel nether = nether(helper);
+		OutpostDesign citadel = OutpostDesign.ALL.getLast();
+		BlockPos portal = netherPos(helper, 7000);
+		makeWilds(nether, portal, 48, 26);
+		buildPortal(nether, portal, Direction.Axis.X);
+		List<BlockPos> torches = new ArrayList<>();
+		for (int i = -13; i <= 14; i++) {
+			torches.addAll(List.of(portal.offset(i, 0, -13), portal.offset(i, 0, 13), portal.offset(-13, 0, i), portal.offset(14, 0, i)));
+		}
+		torches.forEach(pos -> nether.setBlock(pos, Blocks.GLASS.defaultBlockState(), Block.UPDATE_CLIENTS));
+		OutpostDesign built = Outposts.buildLargest(nether, citadel, portal, Direction.Axis.X);
+		helper.assertTrue(built.level() >= 3 && built.level() <= 7, "built " + built);
+		helper.assertTrue(torches.stream().allMatch(pos -> nether.getBlockState(pos).is(Blocks.GLASS)), "glass gone");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void biggerOnesAreRarerAndComeLater(GameTestHelper helper) {
+		int[] days = {0, 12, 13, 22, 23, 33, 43, 53, 62, 63, 10000};
+		int[] levels = {4, 4, 5, 5, 6, 7, 8, 9, 9, 10, 10};
+		for (int i = 0; i < days.length; i++) {
+			helper.assertValueEqual(OutpostDesign.maxLevel(days[i]), levels[i], "highest level on day " + days[i]);
+		}
+
+		RandomSource random = RandomSource.create(1);
+		int rolls = 75000;
+		int[] rolled = new int[OutpostDesign.MAX_LEVEL + 1];
+		for (int i = 0; i < rolls; i++) {
+			rolled[OutpostDesign.roll(random, OutpostDesign.MAX_LEVEL).level()]++;
+			helper.assertTrue(OutpostDesign.roll(random, 4).level() <= 4, "over the limit");
+		}
+		// Out of 75 tickets.
+		int[] tickets = {4, 4, 16, 16, 12, 12, 3, 2, 2, 2, 2};
+		for (int level = 0; level < tickets.length; level++) {
+			helper.assertTrue(Math.abs(rolled[level] - tickets[level] * 1000) < 500,
+					"level " + level + " came up " + rolled[level] + " times in " + rolls);
 		}
 		helper.succeed();
 	}
@@ -123,23 +224,28 @@ public class OutpostGameTests {
 		BlockPos portal = arriveFromRuin(helper, cave, Direction.Axis.X);
 		assertPortal(helper, nether, portal, Direction.Axis.X);
 		helper.assertTrue(nether.getBlockState(torch).is(Blocks.TORCH), "torch gone");
-		helper.assertValueEqual(count(nether, portal, REACH, Blocks.POLISHED_BLACKSTONE_BRICKS), 0, "bricks near a torch");
+		helper.assertValueEqual(bricks(nether, portal), 0, "bricks near a torch");
 		helper.succeed();
 	}
 
 	@GameTest
-	public void gameRuleTurnsItOff(GameTestHelper helper) {
+	public void gameRules(GameTestHelper helper) {
 		ServerLevel nether = nether(helper);
-		helper.assertValueEqual(Outposts.ENABLED.defaultValue(), true, "default");
-		BlockPos cave = netherPos(helper, 7200);
-		makeCave(nether, cave);
+		helper.assertValueEqual(Outposts.MAX_LEVEL.defaultValue(), 10, "default");
+		helper.assertValueEqual(Outposts.GROW_WITH_AGE.defaultValue(), true, "default");
 		var rules = helper.getLevel().getGameRules();
-		rules.set(Outposts.ENABLED, false, nether.getServer());
 		try {
-			BlockPos portal = arriveFromRuin(helper, cave, Direction.Axis.X);
-			helper.assertValueEqual(count(nether, portal, REACH, Blocks.POLISHED_BLACKSTONE_BRICKS), 0, "bricks");
+			for (int i = 0; i < 6; i++) {
+				BlockPos cave = netherPos(helper, 7200 + 20 * i);
+				makeCave(nether, cave);
+				int maxLevel = i < 3 ? 0 : 1;
+				rules.set(Outposts.MAX_LEVEL, maxLevel, nether.getServer());
+				BlockPos portal = arriveFromRuin(helper, cave, Direction.Axis.X);
+				helper.assertTrue(guards(nether, portal) <= maxLevel, "too many guards for level " + maxLevel);
+				helper.assertTrue(maxLevel > 0 || bricks(nether, portal) == 0, "bricks");
+			}
 		} finally {
-			rules.set(Outposts.ENABLED, true, nether.getServer());
+			rules.set(Outposts.MAX_LEVEL, 10, nether.getServer());
 		}
 		helper.succeed();
 	}
@@ -154,7 +260,7 @@ public class OutpostGameTests {
 		buildPortal(helper.getLevel(), portal, Direction.Axis.X);
 		BlockPos arrival = BlockPos.containing(enter(helper.getLevel(), portal).position());
 		assertPortal(helper, nether, arrival, Direction.Axis.X);
-		helper.assertValueEqual(count(nether, arrival, REACH, Blocks.POLISHED_BLACKSTONE_BRICKS), 0, "bricks");
+		helper.assertValueEqual(bricks(nether, arrival), 0, "bricks");
 		helper.succeed();
 	}
 
@@ -170,7 +276,7 @@ public class OutpostGameTests {
 		helper.assertValueEqual(trip.newLevel().dimension(), Level.OVERWORLD, "destination");
 		BlockPos arrival = BlockPos.containing(trip.position());
 		assertPortal(helper, overworld, arrival, Direction.Axis.X);
-		helper.assertValueEqual(count(overworld, arrival, REACH, Blocks.POLISHED_BLACKSTONE_BRICKS), 0, "bricks");
+		helper.assertValueEqual(bricks(overworld, arrival), 0, "bricks");
 		helper.succeed();
 	}
 
@@ -189,16 +295,26 @@ public class OutpostGameTests {
 	/** Solid netherrack with just enough room for a portal here, and lava where the outpost's walls and roof end. */
 	private static void makeCave(ServerLevel level, BlockPos cave) {
 		BoundingBox room = BoundingBox.fromCorners(cave.offset(-2, 0, -2), cave.offset(3, 4, 3));
-		for (BlockPos pos : BlockPos.betweenClosed(cave.offset(-REACH, -4, -REACH), cave.offset(REACH, 9, REACH))) {
+		for (BlockPos pos : BlockPos.betweenClosed(cave.offset(-REACH, -4, -REACH), cave.offset(REACH, 14, REACH))) {
 			int side = Math.max(Math.abs(pos.getX() - cave.getX()), Math.abs(pos.getZ() - cave.getZ()));
-			boolean lava = pos.getY() == cave.getY() + 7 || side == 9 && pos.getY() > cave.getY();
+			boolean lava = pos.getY() == cave.getY() + 9 || side == 12 && pos.getY() > cave.getY();
 			Block block = room.isInside(pos) ? Blocks.AIR : lava ? Blocks.LAVA : Blocks.NETHERRACK;
 			level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
 		}
 	}
 
-	private static void force(ServerLevel level, BlockPos center, boolean forced) {
-		BoundingBox.fromCorners(center.offset(-REACH, 0, -REACH), center.offset(REACH, 0, REACH)).intersectingChunks()
+	/** Netherrack with lava all through it, and holes too from the floor down. Higher up those would let lava flow in. */
+	private static void makeWilds(ServerLevel level, BlockPos center, int reach, int height) {
+		RandomSource random = RandomSource.create(1);
+		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-reach, -8, -reach), center.offset(reach, height + 3, reach))) {
+			int roll = random.nextInt(10);
+			Block block = roll == 0 ? Blocks.LAVA : roll <= 3 && pos.getY() < center.getY() ? Blocks.AIR : Blocks.NETHERRACK;
+			level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+		}
+	}
+
+	private static void force(ServerLevel level, BlockPos center, int reach, boolean forced) {
+		BoundingBox.fromCorners(center.offset(-reach, 0, -reach), center.offset(reach, 0, reach)).intersectingChunks()
 				.forEach(chunk -> level.setChunkForced(chunk.x(), chunk.z(), forced));
 	}
 
@@ -290,18 +406,15 @@ public class OutpostGameTests {
 		}
 	}
 
-	private static List<AbstractPiglin> guards(ServerLevel level, BlockPos portal) {
-		return level.getEntitiesOfClass(AbstractPiglin.class, new AABB(portal).inflate(REACH));
+	private static int guards(ServerLevel level, BlockPos portal) {
+		return level.getEntitiesOfClass(Mob.class, new AABB(portal).inflate(REACH),
+				mob -> mob.entityTags().contains(Outposts.GUARD_TAG)).size();
 	}
 
-	private static List<BlockPos> chests(ServerLevel level, BlockPos portal) {
-		return BlockPos.betweenClosedStream(portal.offset(-REACH, -1, -REACH), portal.offset(REACH, 7, REACH))
-				.filter(pos -> level.getBlockState(pos).is(Blocks.CHEST)).map(BlockPos::immutable).toList();
-	}
-
-	/** Blocks of this kind from the floor up. */
-	private static int count(ServerLevel level, BlockPos portal, int reach, Block block) {
-		return (int) BlockPos.betweenClosedStream(portal.offset(-reach, -1, -reach), portal.offset(reach, 6, reach))
-				.filter(pos -> level.getBlockState(pos).is(block)).count();
+	/** Every outpost has these. */
+	private static int bricks(ServerLevel level, BlockPos portal) {
+		return (int) BlockPos.betweenClosedStream(portal.offset(-REACH, -1, -REACH), portal.offset(REACH, 6, REACH))
+				.filter(pos -> level.getBlockState(pos).is(Blocks.POLISHED_BLACKSTONE_BRICKS)
+						|| level.getBlockState(pos).is(Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS)).count();
 	}
 }

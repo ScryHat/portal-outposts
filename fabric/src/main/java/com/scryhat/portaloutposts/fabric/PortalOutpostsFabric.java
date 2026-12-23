@@ -6,7 +6,7 @@ import net.fabricmc.api.ModInitializer;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 
-/** Fabric entrypoint: registers the common mod's game rule. */
+/** Fabric entrypoint: registers the common mod's game rules. */
 public final class PortalOutpostsFabric implements ModInitializer {
 	@Override
 	public void onInitialize() {

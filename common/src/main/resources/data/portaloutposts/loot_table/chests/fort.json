@@ -1,0 +1,223 @@
+{
+	"type": "minecraft:chest",
+	"pools": [
+		{
+			"entries": [
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:set_count",
+						"count": {
+							"type": "minecraft:uniform",
+							"max": 18,
+							"min": 8
+						}
+					},
+					"name": "minecraft:gold_ingot",
+					"weight": 12
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:set_count",
+						"count": {
+							"type": "minecraft:uniform",
+							"max": 14,
+							"min": 6
+						}
+					},
+					"name": "minecraft:iron_ingot",
+					"weight": 10
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:set_count",
+						"count": {
+							"type": "minecraft:uniform",
+							"max": 4,
+							"min": 1
+						}
+					},
+					"name": "minecraft:gold_block",
+					"weight": 8
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:set_count",
+						"count": {
+							"type": "minecraft:uniform",
+							"max": 8,
+							"min": 3
+						}
+					},
+					"name": "minecraft:crying_obsidian",
+					"weight": 6
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:set_count",
+						"count": {
+							"type": "minecraft:uniform",
+							"max": 4,
+							"min": 2
+						}
+					},
+					"name": "minecraft:ender_pearl",
+					"weight": 6
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:set_count",
+						"count": {
+							"type": "minecraft:uniform",
+							"max": 3,
+							"min": 1
+						}
+					},
+					"name": "minecraft:diamond",
+					"weight": 7
+				},
+				{
+					"type": "minecraft:item",
+					"name": "minecraft:ancient_debris",
+					"weight": 2
+				},
+				{
+					"type": "minecraft:item",
+					"name": "minecraft:netherite_scrap",
+					"weight": 2
+				}
+			],
+			"rolls": {
+				"type": "minecraft:uniform",
+				"max": 5,
+				"min": 3
+			}
+		},
+		{
+			"entries": [
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:set_count",
+						"count": {
+							"type": "minecraft:uniform",
+							"max": 22,
+							"min": 10
+						}
+					},
+					"name": "minecraft:spectral_arrow",
+					"weight": 12
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:set_count",
+						"count": {
+							"type": "minecraft:uniform",
+							"max": 14,
+							"min": 6
+						}
+					},
+					"name": "minecraft:golden_carrot",
+					"weight": 10
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:set_count",
+						"count": {
+							"type": "minecraft:uniform",
+							"max": 10,
+							"min": 5
+						}
+					},
+					"name": "minecraft:cooked_porkchop",
+					"weight": 6
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:set_potion",
+						"id": "minecraft:fire_resistance"
+					},
+					"name": "minecraft:potion",
+					"weight": 8
+				}
+			],
+			"rolls": {
+				"type": "minecraft:uniform",
+				"max": 3,
+				"min": 2
+			}
+		},
+		{
+			"entries": [
+				{
+					"type": "minecraft:empty",
+					"weight": 5
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:enchant_randomly",
+						"options": "#minecraft:on_random_loot"
+					},
+					"name": "minecraft:crossbow",
+					"weight": 5
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:enchant_randomly",
+						"options": "#minecraft:on_random_loot"
+					},
+					"name": "minecraft:diamond_sword",
+					"weight": 3
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:enchant_randomly",
+						"options": "#minecraft:on_random_loot"
+					},
+					"name": "minecraft:diamond_chestplate",
+					"weight": 2
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:enchant_randomly",
+						"options": "#minecraft:on_random_loot"
+					},
+					"name": "minecraft:diamond_boots",
+					"weight": 3
+				},
+				{
+					"type": "minecraft:item",
+					"modifier": {
+						"type": "minecraft:set_count",
+						"count": {
+							"type": "minecraft:uniform",
+							"max": 3,
+							"min": 1
+						}
+					},
+					"name": "minecraft:golden_apple",
+					"weight": 6
+				},
+				{
+					"type": "minecraft:item",
+					"name": "minecraft:enchanted_golden_apple",
+					"weight": 1
+				}
+			],
+			"rolls": 1
+		}
+	],
+	"random_sequence": "portaloutposts:chests/fort"
+}

@@ -7,7 +7,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
-/** NeoForge entrypoint: registers the common mod's game rule. */
+/** NeoForge entrypoint: registers the common mod's game rules. */
 @Mod(PortalOutposts.MOD_ID)
 public final class PortalOutpostsNeoForge {
 	public PortalOutpostsNeoForge(IEventBus modBus) {

@@ -3,6 +3,21 @@
 Each release needs a `## <version>` section here before it is published: CI copies it into the
 changelog in scryhat-mc-mods. Newest first.
 
+## 0.2.0
+
+Ruined portals now lead to anything from some rubble to a citadel.
+
+- 22 outposts on 10 levels, picked at random with bigger ones a bit less likely, or sometimes just the portal. The
+  original outpost is roomier, so its guards start further from the portal.
+- Bigger ones come as the world gets older: up to level 4 at first, up to level 10 from day 63.
+  `portaloutposts:grow_with_age` (default `true`): game rule to have them all from the start.
+- Where an outpost doesn't fit, a smaller one is built.
+- Better loot from level 5, and again from level 8.
+- `portaloutposts:max_level` (default `10`) replaces the game rule `portaloutposts:outposts`. **If you had turned
+  outposts off, set it to `0`**: the old setting is not carried over. Minecraft logs one error about the old rule the
+  first time it loads a world that has it; other game rules are kept.
+- Data packs: the structure `portaloutposts:outpost` is now `portaloutposts:outpost/outpost`.
+
 ## 0.1.0
 
 First release: repaired ruined portals lead to a fight.

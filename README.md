@@ -6,16 +6,38 @@ A Minecraft 26.4.1 mod for **Fabric** and **NeoForge**, built from one codebase 
 ## What it changes
 Repaired ruined portals in the Overworld lead to a hostile outpost. In vanilla, the first trip through a portal creates
 one in the Nether, if there is none nearby to lead to. When that trip starts at a ruined portal, this mod builds a
-walled outpost around the new portal at that moment, guarded by four piglins and a piglin brute, with a loot chest in
-its keep. Gold armor calms the piglins, but not the brute. The guards don't follow anyone through the portal.
+random outpost around the new portal at that moment, guarded by piglins. Gold armor calms the piglins, but not the
+brutes. The guards don't follow anyone through the portal.
 
-An outpost is only built on natural Nether ground. If the area has anything else in it, such as a player's
-build, a fortress, or what's left of an earlier outpost, the portal is created as usual without one. Portals built
-anywhere but in a ruined portal never lead to a new one, and neither do ruined portals in the Nether.
+| Level | Designs | Size | Piglins | Brutes | Chests |
+|---|---|---|---|---|---|
+| 0 | Just the portal | | | | |
+| 1 | Rubble | 10x9 | 1 | | |
+| 2 | 4 camps | up to 14x12 | 2 | | |
+| 3 | 4 watchposts | up to 15x14 | 3 | | 1 |
+| 4 | Outpost, ring fort, longhouse, trench | 20x20 | 4 | 1 | 1 |
+| 5 | Walled yard, smelting yard, hoglin pen, terraced yard | 24x24 | 6 | 2 | 2 |
+| 6 | Stronghold | 24x24 | 8 | 2 | 2 |
+| 7 | Corner stronghold | 24x24 | 10 | 3 | 3 |
+| 8 | Fort | 32x32 | 14 | 4 | 4 |
+| 9 | Full fort | 36x36 | 15 | 5 | 6 |
+| 10 | Citadel | 48x48 | 16 | 6 | 6 |
 
-| Game rule | Default | When `false` |
+In the hoglin pen, two of the six are hoglins. Loot gets better at levels 5 and 8.
+
+Every design can come up, with bigger ones a bit less likely: each has 4 tickets up to level 3, 3 up to level 6 and 2
+above that. In a new world the highest level is 4. It goes up by one on day 13 and every 10 days after that, to 10 on
+day 63.
+
+An outpost is only built on natural Nether ground. If there is anything else in the way, such as a player's build or a
+fortress, it tries a design one level down, and so on until one fits or only the portal is left. Next to what's left of
+an earlier outpost there is never a new one. Portals built anywhere but in a ruined portal don't lead to one, and
+neither do ruined portals in the Nether.
+
+| Game rule | Default | |
 |---|---|---|
-| `portaloutposts:outposts` | `true` | Ruined portals lead to a plain portal, as in vanilla. |
+| `portaloutposts:max_level` | `10` | The highest level, whatever the world's age. `0`: ruined portals lead to a plain portal, as in vanilla. |
+| `portaloutposts:grow_with_age` | `true` | When `false`, every level up to `max_level` is possible from the first day. |
 
 On Fabric, both the server and every player need the mod: Fabric turns away clients that don't know a game rule the
 server has. On NeoForge only the server needs it.
@@ -23,22 +45,31 @@ server has. On NeoForge only the server needs it.
 ### With Travel Restrictions
 Neither mod needs the other, but they are made to be used together. By default
 [Travel Restrictions](https://github.com/ScryHat/travel-restrictions) only lets ruined portals be lit, so every new way
-into the Nether leads to an outpost.
+into the Nether can lead to an outpost.
 - `travelrestrictions:nether_portals_anywhere` on: portals can be lit elsewhere, but those don't lead to an outpost.
 - `travelrestrictions:nether_exits_move` off: a ruined portal always leads back to its own outpost. If the portal there is
   destroyed it's rebuilt in place, without new guards or loot.
 
-## Changing the outpost
-All of it is data, in `common/src/main/resources/data/portaloutposts/`, so a data pack can replace it too:
-- `structure/outpost.nbt`: the design. To edit it in-game, load `portaloutposts:outpost` with a structure block, change
-  it, save it with entities included, and copy the file from the world's `generated` folder. Its Nether portal blocks
-  (2x3, wide along x) mark where the real portal goes; those and obsidian are never placed, so don't use obsidian
-  elsewhere in it. Include the air: it clears the space. Give mobs the tag `portaloutposts.guard` (`/tag`), or they
-  wander off through the portal.
-- `loot_table/chests/outpost.json`: what's in the chest.
+## Changing the outposts
+The designs are data, in `common/src/main/resources/data/portaloutposts/`, so a data pack can replace them too:
+- `structure/outpost/<name>.nbt`: the designs. To edit one in-game, load for example `portaloutposts:outpost/longhouse`
+  with a structure block, change it, save it with entities included, and copy the file from the world's `generated`
+  folder. A structure block goes up to 48x48x48.
+  - Nether portal blocks (2x3, wide along x) mark where the real portal goes; those and obsidian are never placed, so
+    don't use obsidian elsewhere.
+  - Include the air: it clears the space. Structure voids in the lowest layer keep the ground there as it is.
+  - Give mobs the tag `portaloutposts.guard` (`/tag`), or they wander off through the portal.
+  - Keep some polished blackstone bricks near the portal: that's how the mod knows not to build there again.
+- `loot_table/chests/`: `outpost.json` for levels 3 and 4, `stronghold.json` for 5 to 7, `fort.json` for 8 to 10.
 - `tags/block/natural.json`: the blocks an outpost may replace.
 
-`scripts/build-outpost.py` wrote the starter design. Running it again overwrites changes made in-game.
+Which designs there are, their levels and how likely they are is in `OutpostDesign.java`.
+
+`/place template portaloutposts:outpost/<name>` puts a design in a world to look at.
+
+`scripts/build-outposts.py` wrote the designs. Running it again overwrites changes made in-game, so name the ones to
+write: `python scripts/build-outposts.py longhouse`. It refuses to write one where a guard, a chest or the way out can't
+be reached on foot.
 
 ## Requirements
 - JDK 25 (Eclipse Temurin)
@@ -46,7 +77,7 @@ All of it is data, in `common/src/main/resources/data/portaloutposts/`, so a dat
 ## Layout
 - `common/`: the mod itself. Plain Minecraft code only.
 - `fabric/`: the Fabric entrypoint, `fabric.mod.json` and the game tests.
-- `scripts/`: writes the starter outpost design.
+- `scripts/`: writes the outpost designs.
 - `neoforge/`: the NeoForge entrypoint and `META-INF/neoforge.mods.toml`.
 
 ## Build & run
