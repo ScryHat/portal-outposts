@@ -7,6 +7,39 @@ architectury {
 	neoForge()
 }
 
+// The game tests: Fabric's, and what runs them here. Not in the release jar.
+sourceSets {
+	gametest {
+		java {
+			srcDir rootProject.file('fabric/src/main/java')
+			exclude 'com/scryhat/portaloutposts/fabric/*.java', '**/LoadGameTests.java'
+		}
+		compileClasspath += main.compileClasspath + main.output
+		runtimeClasspath += main.runtimeClasspath + main.output
+	}
+}
+
+loom {
+	runs {
+		// The same as on Fabric: a headless server that loads the mod, runs the game tests and exits.
+		gametest {
+			server()
+			forgeTemplate "gameTestServer"
+			name "Game Test"
+			source sourceSets.gametest
+			mods {
+				portaloutposts {
+					sourceSet sourceSets.main
+					sourceSet sourceSets.gametest
+				}
+			}
+			programArgs "--report", "report.xml"
+			vmArg "-Xmx4G"
+			runDir "build/gametest"
+		}
+	}
+}
+
 configurations {
 	common {
 		canBeResolved = true
@@ -62,6 +95,19 @@ sourcesJar {
 }
 
 assemble.dependsOn shadowJar
+
+// Without any of the mod's tests the server would still pass, with only Minecraft's own.
+tasks.named('runGametest') {
+	def report = layout.buildDirectory.file('gametest/report.xml')
+	doFirst {
+		report.get().asFile.delete()
+	}
+	doLast {
+		if (!report.get().asFile.text.contains('portaloutposts:')) {
+			throw new GradleException("The mod's game tests didn't run")
+		}
+	}
+}
 
 configurations {
 	apiElements {

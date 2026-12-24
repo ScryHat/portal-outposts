@@ -153,7 +153,7 @@ If your version of a design has other guards or chests, take `piglins`, `brutes`
 - `common/`: the mod itself. Plain Minecraft code only.
 - `fabric/`: the Fabric entrypoint, `fabric.mod.json` and the game tests.
 - `scripts/`: writes the outpost designs.
-- `neoforge/`: the NeoForge entrypoint and `META-INF/neoforge.mods.toml`.
+- `neoforge/`: the NeoForge entrypoint, `META-INF/neoforge.mods.toml` and what runs the same game tests there.
 
 ## Build & run
 ```
@@ -163,7 +163,7 @@ If your version of a design has other guards or chests, take `piglins`, `brutes`
 ./gradlew :fabric:runClient    # launch Minecraft with the mod on Fabric
 ./gradlew :neoforge:runClient  # ... or on NeoForge
 ./gradlew :fabric:runServer    # dedicated dev server (also :neoforge:runServer)
-./gradlew :fabric:runGametest  # headless check that the mod loads and its game tests pass
+./gradlew :fabric:runGametest  # headless check that the mod loads and its game tests pass (also :neoforge:runGametest)
 ```
 
 Versions (Minecraft, Fabric Loader, Fabric API, NeoForge, Architectury Loom) live in `gradle.properties`.
@@ -171,7 +171,7 @@ On a Minecraft update, check https://docs.architectury.dev/api/getting-started/s
 Loom and plugin versions.
 
 ## Releasing
-CI (`.github/workflows/portaloutposts.yml`) builds and checks both jars and runs the game tests on every
+CI (`.github/workflows/portaloutposts.yml`) builds and checks both jars and runs the game tests on both loaders on every
 push and pull request that touches the mod; nothing is published if a test fails. To release, bump `mod_version` in `gradle.properties`, add a `## <version>` section to
 `CHANGELOG.md`, and push to `main`: CI publishes the jars to
 [scryhat-mc-mods](https://github.com/ScryHat/scryhat-mc-mods) and updates its READMEs and `mod.json` there

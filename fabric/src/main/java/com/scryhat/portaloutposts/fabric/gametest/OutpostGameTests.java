@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
@@ -340,7 +339,7 @@ public class OutpostGameTests {
 	@GameTest
 	public void lockedChests(GameTestHelper helper) {
 		ServerLevel nether = nether(helper);
-		boolean lockbox = FabricLoader.getInstance().isModLoaded("lockbox");
+		boolean lockbox = BuiltInRegistries.ITEM.keySet().stream().anyMatch(id -> id.getNamespace().equals("lockbox"));
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		int offset = 16000;
 		for (String name : List.of("watchpost_tower", "hoglin_pen", "ziggurat", "fort", "citadel")) {

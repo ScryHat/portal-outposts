@@ -52,7 +52,7 @@ jobs:
           cache: gradle
       - name: Build and stage the release jars
         run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g build releaseJars
-      - name: Run the game tests
+      - name: Run the game tests on Fabric
         run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g :fabric:runGametest
       - name: Keep the test report and server logs
         if: failure()
@@ -76,8 +76,35 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  # The same game tests on NeoForge, at the same time as the rest.
+  neoforge-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Run the game tests on NeoForge
+        run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g :neoforge:runGametest
+      - name: Keep the test report and server logs
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: gametest-report-neoforge
+          path: |
+            neoforge/build/gametest/report.xml
+            neoforge/build/gametest/logs/
+            neoforge/build/gametest/crash-reports/
+          if-no-files-found: ignore
+
   publish:
-    needs: build
+    needs: [build, neoforge-tests]
     if: >-
       github.repository == 'ScryHat/portal-outposts' &&
       needs.build.outputs.version != '0.0.0' &&
