@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
@@ -259,57 +260,51 @@ public class OutpostGameTests {
 	}
 
 	/** They wait for a player's loading screen, and then a bit longer. */
-	@GameTest(maxTicks = 400)
+	@GameTest(maxTicks = 800)
 	public void guardsWaitForPlayers(GameTestHelper helper) {
 		ServerLevel nether = nether(helper);
 		BlockPos portal = netherPos(helper, 8000);
 		List<Mob> guards = waitingGuards(helper, nether, portal);
 		List<Vec3> places = new ArrayList<>();
 		ServerPlayer[] player = new ServerPlayer[1];
-		helper.runAfterDelay(30, () -> {
+		helper.startSequence().thenWaitUntil(() -> assertTicking(helper, nether, guards)).thenExecuteAfter(10, () -> {
 			guards.forEach(guard -> places.add(guard.position()));
 			assertAwake(helper, guards, 0, "with nobody there");
 			player[0] = helper.makeMockServerPlayerInLevel();
 			player[0].teleport(new TeleportTransition(nether, Vec3.atBottomCenterOf(portal.offset(1, 0, 1)), Vec3.ZERO, 0, 0,
 					TeleportTransition.DO_NOTHING));
-		});
-		helper.runAfterDelay(140, () -> {
+		}).thenExecuteAfter(110, () -> {
 			helper.assertTrue(player[0].level() == nether, "player should be in the Nether");
 			assertAwake(helper, guards, 0, "during the loading screen");
 			player[0].connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
-		});
-		helper.runAfterDelay(140 + Guards.GRACE_TICKS - 5, () -> {
+		}).thenExecuteAfter(Guards.GRACE_TICKS - 5, () -> {
 			assertAwake(helper, guards, 0, "too early");
 			for (int i = 0; i < guards.size(); i++) {
 				helper.assertTrue(guards.get(i).position().distanceTo(places.get(i)) < 0.1, "moved: " + guards.get(i));
 			}
-		});
-		helper.runAfterDelay(140 + Guards.GRACE_TICKS + 5, () -> {
+		}).thenExecuteAfter(10, () -> {
 			nether.getServer().getPlayerList().remove(player[0]);
 			assertAwake(helper, guards, guards.size(), "after the wait");
 			guards.forEach(Entity::discard);
 			force(nether, portal, REACH, false);
-			helper.succeed();
-		});
+		}).thenSucceed();
 	}
 
-	@GameTest(maxTicks = 100)
+	@GameTest(maxTicks = 400)
 	public void attackWakesGuards(GameTestHelper helper) {
 		ServerLevel nether = nether(helper);
 		BlockPos portal = netherPos(helper, 8300);
 		List<Mob> guards = waitingGuards(helper, nether, portal);
 		Mob attacker = EntityTypes.PIG.create(nether, EntitySpawnReason.COMMAND);
 		attacker.setPos(Vec3.atBottomCenterOf(portal));
-		helper.runAfterDelay(30, () -> {
+		helper.startSequence().thenWaitUntil(() -> assertTicking(helper, nether, guards)).thenExecuteAfter(10, () -> {
 			assertAwake(helper, guards, 0, "before the attack");
 			guards.getFirst().hurtServer(nether, nether.damageSources().mobAttack(attacker), 1);
-		});
-		helper.runAfterDelay(35, () -> {
+		}).thenExecuteAfter(5, () -> {
 			assertAwake(helper, guards, guards.size(), "after the attack");
 			guards.forEach(Entity::discard);
 			force(nether, portal, REACH, false);
-			helper.succeed();
-		});
+		}).thenSucceed();
 	}
 
 	/** The guards of a new outpost. Empty for the first 20 ticks: some can't be found until their chunk is ready. */
@@ -326,6 +321,14 @@ public class OutpostGameTests {
 			helper.assertValueEqual(guards.size(), 5, "guards");
 		});
 		return guards;
+	}
+
+	/** Guards can be found a little before their chunks tick them. Until then they notice nothing. */
+	private static void assertTicking(GameTestHelper helper, ServerLevel nether, List<Mob> guards) {
+		helper.assertFalse(guards.isEmpty(), "guards not found yet");
+		for (Mob guard : guards) {
+			helper.assertTrue(nether.isPositionEntityTicking(guard.blockPosition()), "not ticking yet: " + guard);
+		}
 	}
 
 	private static void assertAwake(GameTestHelper helper, List<Mob> guards, int expected, String when) {
@@ -740,9 +743,19 @@ public class OutpostGameTests {
 		}
 	}
 
+	/**
+	 * Keeps the chunks here ticking, or stops that. They only tick once all chunks up to two away are generated, so this
+	 * waits for those: on a slow computer hundreds of ticks can go by before they are done in the background.
+	 */
 	private static void force(ServerLevel level, BlockPos center, int reach, boolean forced) {
-		BoundingBox.fromCorners(center.offset(-reach, 0, -reach), center.offset(reach, 0, reach)).intersectingChunks()
-				.forEach(chunk -> level.setChunkForced(chunk.x(), chunk.z(), forced));
+		chunks(center, reach).forEach(chunk -> level.setChunkForced(chunk.x(), chunk.z(), forced));
+		if (forced) {
+			chunks(center, reach + 2 * 16).forEach(chunk -> level.getChunk(chunk.x(), chunk.z()));
+		}
+	}
+
+	private static Stream<ChunkPos> chunks(BlockPos center, int reach) {
+		return BoundingBox.fromCorners(center.offset(-reach, 0, -reach), center.offset(reach, 0, reach)).intersectingChunks();
 	}
 
 	private static BlockPos overworldPos(BlockPos nether) {

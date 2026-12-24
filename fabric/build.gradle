@@ -16,6 +16,8 @@ loom {
 			name "Game Test"
 			property "fabric-api.gametest"
 			property "fabric-api.gametest.report-file", "${project.layout.buildDirectory.get()}/gametest/report.xml"
+			// The tests load many chunks. Java's default, a quarter of the RAM, is too little on GitHub's runners.
+			vmArg "-Xmx4G"
 			runDir "build/gametest"
 		}
 	}
