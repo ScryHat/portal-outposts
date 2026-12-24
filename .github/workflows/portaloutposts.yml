@@ -1,5 +1,6 @@
-# Builds and checks both loaders' jars on every push and pull request. A new mod_version that reaches main
-# (or a v<mod_version> tag) is published to ScryHat/scryhat-mc-mods; a version already there is skipped.
+# Builds and checks both loaders' jars and runs the game tests on every push and pull request.
+# A new mod_version that reaches main (or a v<mod_version> tag) is published to ScryHat/scryhat-mc-mods;
+# a version already there is skipped.
 # 0.0.0 means nothing to release yet and is never published. Adapted from ScryHat/mc-base-defense's workflow.
 name: Portal Outposts jars
 
@@ -51,6 +52,18 @@ jobs:
           cache: gradle
       - name: Build and stage the release jars
         run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g build releaseJars
+      - name: Run the game tests
+        run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g :fabric:runGametest
+      - name: Keep the test report and server logs
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: gametest-report
+          path: |
+            fabric/build/gametest/report.xml
+            fabric/build/gametest/logs/
+            fabric/build/gametest/crash-reports/
+          if-no-files-found: ignore
       - name: Check both jars' metadata
         id: check
         run: python3 .github/catalog.py >> "$GITHUB_OUTPUT"

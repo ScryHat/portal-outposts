@@ -171,8 +171,8 @@ On a Minecraft update, check https://docs.architectury.dev/api/getting-started/s
 Loom and plugin versions.
 
 ## Releasing
-CI (`.github/workflows/portaloutposts.yml`) builds and checks both jars on every push and pull request that
-touches the mod. To release, bump `mod_version` in `gradle.properties`, add a `## <version>` section to
+CI (`.github/workflows/portaloutposts.yml`) builds and checks both jars and runs the game tests on every
+push and pull request that touches the mod; nothing is published if a test fails. To release, bump `mod_version` in `gradle.properties`, add a `## <version>` section to
 `CHANGELOG.md`, and push to `main`: CI publishes the jars to
 [scryhat-mc-mods](https://github.com/ScryHat/scryhat-mc-mods) and updates its READMEs and `mod.json` there
 (`.github/catalog.py`), creating the mod's page on the first release. Pushes that don't bump the version publish
