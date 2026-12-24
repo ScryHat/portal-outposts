@@ -264,9 +264,10 @@ public class OutpostGameTests {
 		ServerLevel nether = nether(helper);
 		BlockPos portal = netherPos(helper, 8000);
 		List<Mob> guards = waitingGuards(helper, nether, portal);
-		List<Vec3> places = guards.stream().map(Entity::position).toList();
+		List<Vec3> places = new ArrayList<>();
 		ServerPlayer[] player = new ServerPlayer[1];
-		helper.runAfterDelay(20, () -> {
+		helper.runAfterDelay(30, () -> {
+			guards.forEach(guard -> places.add(guard.position()));
 			assertAwake(helper, guards, 0, "with nobody there");
 			player[0] = helper.makeMockServerPlayerInLevel();
 			player[0].teleport(new TeleportTransition(nether, Vec3.atBottomCenterOf(portal.offset(1, 0, 1)), Vec3.ZERO, 0, 0,
@@ -292,18 +293,18 @@ public class OutpostGameTests {
 		});
 	}
 
-	@GameTest
+	@GameTest(maxTicks = 100)
 	public void attackWakesGuards(GameTestHelper helper) {
 		ServerLevel nether = nether(helper);
 		BlockPos portal = netherPos(helper, 8300);
 		List<Mob> guards = waitingGuards(helper, nether, portal);
 		Mob attacker = EntityTypes.PIG.create(nether, EntitySpawnReason.COMMAND);
 		attacker.setPos(Vec3.atBottomCenterOf(portal));
-		helper.runAfterDelay(5, () -> {
+		helper.runAfterDelay(30, () -> {
 			assertAwake(helper, guards, 0, "before the attack");
 			guards.getFirst().hurtServer(nether, nether.damageSources().mobAttack(attacker), 1);
 		});
-		helper.runAfterDelay(10, () -> {
+		helper.runAfterDelay(35, () -> {
 			assertAwake(helper, guards, guards.size(), "after the attack");
 			guards.forEach(Entity::discard);
 			force(nether, portal, REACH, false);
@@ -311,15 +312,19 @@ public class OutpostGameTests {
 		});
 	}
 
+	/** The guards of a new outpost. Empty for the first 20 ticks: some can't be found until their chunk is ready. */
 	private static List<Mob> waitingGuards(GameTestHelper helper, ServerLevel nether, BlockPos portal) {
 		OutpostDesign design = OutpostDesign.ALL.stream().filter(d -> d.name().equals("outpost")).findFirst().orElseThrow();
 		makeWilds(nether, portal, REACH, 8);
 		buildPortal(nether, portal, Direction.Axis.X);
 		force(nether, portal, REACH, true);
 		BoundingBox box = Outposts.build(nether, design, portal, Direction.Axis.X);
-		List<Mob> guards = nether.getEntitiesOfClass(Mob.class, AABB.of(box),
-				mob -> mob.entityTags().contains(Outposts.GUARD_TAG));
-		helper.assertValueEqual(guards.size(), 5, "guards");
+		List<Mob> guards = new ArrayList<>();
+		helper.runAfterDelay(20, () -> {
+			guards.addAll(nether.getEntitiesOfClass(Mob.class, AABB.of(box),
+					mob -> mob.entityTags().contains(Outposts.GUARD_TAG)));
+			helper.assertValueEqual(guards.size(), 5, "guards");
+		});
 		return guards;
 	}
 
