@@ -2,6 +2,7 @@ package com.scryhat.portaloutposts.fabric.gametest;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.authlib.GameProfile;
 import com.scryhat.portaloutposts.Guards;
 import com.scryhat.portaloutposts.OutpostDesign;
 import com.scryhat.portaloutposts.OutpostMode;
@@ -10,11 +11,13 @@ import com.scryhat.portaloutposts.OutpostSettings;
 import com.scryhat.portaloutposts.Outposts;
 import com.scryhat.portaloutposts.PortalOutposts;
 import com.scryhat.portaloutposts.Treasure;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Stream;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -24,11 +27,14 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
@@ -44,6 +50,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -269,7 +276,7 @@ public class OutpostGameTests {
 		helper.startSequence().thenWaitUntil(() -> assertTicking(helper, nether, guards)).thenExecuteAfter(10, () -> {
 			guards.forEach(guard -> places.add(guard.position()));
 			assertAwake(helper, guards, 0, "with nobody there");
-			player[0] = helper.makeMockServerPlayerInLevel();
+			player[0] = joinPlayer(helper);
 			player[0].teleport(new TeleportTransition(nether, Vec3.atBottomCenterOf(portal.offset(1, 0, 1)), Vec3.ZERO, 0, 0,
 					TeleportTransition.DO_NOTHING));
 		}).thenExecuteAfter(110, () -> {
@@ -340,7 +347,7 @@ public class OutpostGameTests {
 	public void lockedChests(GameTestHelper helper) {
 		ServerLevel nether = nether(helper);
 		boolean lockbox = BuiltInRegistries.ITEM.keySet().stream().anyMatch(id -> id.getNamespace().equals("lockbox"));
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = joinPlayer(helper);
 		int offset = 16000;
 		for (String name : List.of("watchpost_tower", "hoglin_pen", "ziggurat", "fort", "citadel")) {
 			for (int percent : new int[] {0, 100}) {
@@ -590,7 +597,7 @@ public class OutpostGameTests {
 		GameRules rules = overworld.getGameRules();
 		MinecraftServer server = overworld.getServer();
 		BlockPos spawn = overworld.getRespawnData().pos();
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = joinPlayer(helper);
 		try {
 			helper.assertValueEqual(Outposts.highestLevel(player, overworld, spawn.offset(9000, 0, 0)), 0, "by age");
 
@@ -624,7 +631,7 @@ public class OutpostGameTests {
 	@GameTest(maxTicks = 200)
 	public void foundOutpostsAreCounted(GameTestHelper helper) {
 		ServerLevel nether = nether(helper);
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = joinPlayer(helper);
 		int found = 0;
 		for (int i = 0; i < 8; i++) {
 			BlockPos cave = netherPos(helper, 8600 + 100 * i);
@@ -642,7 +649,7 @@ public class OutpostGameTests {
 
 		TagValueOutput saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, nether.registryAccess());
 		player.saveWithoutId(saved);
-		ServerPlayer other = helper.makeMockServerPlayerInLevel();
+		ServerPlayer other = joinPlayer(helper);
 		other.restoreFrom(player, false);
 		helper.assertValueEqual(((OutpostPlayer) other).portaloutposts$found(), found, "found after death");
 		((OutpostPlayer) player).portaloutposts$setFound(0);
@@ -707,6 +714,25 @@ public class OutpostGameTests {
 		assertPortal(helper, overworld, arrival, Direction.Axis.X);
 		helper.assertValueEqual(bricks(overworld, arrival), 0, "bricks");
 		helper.succeed();
+	}
+
+	/** Joins the server in creative mode, with a connection that leads nowhere. Remove the player when done. */
+	private static ServerPlayer joinPlayer(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		MinecraftServer server = level.getServer();
+		CommonListenerCookie cookie = CommonListenerCookie.createInitial(
+				new GameProfile(UUID.randomUUID(), "test-player"), false);
+		ServerPlayer player = new ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation()) {
+			@Override
+			public GameType gameMode() {
+				return GameType.CREATIVE;
+			}
+		};
+		Connection connection = new Connection(PacketFlow.SERVERBOUND);
+		// Opens the connection, so it has to stay even though nothing uses the channel itself.
+		new EmbeddedChannel(connection);
+		server.getPlayerList().placeNewPlayer(connection, player, cookie);
+		return player;
 	}
 
 	private static ServerLevel nether(GameTestHelper helper) {
