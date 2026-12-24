@@ -6,6 +6,7 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import net.minecraft.advancements.predicates.MinMaxBounds;
+import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -40,12 +41,13 @@ import net.minecraft.world.phys.AABB;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Builds a guarded outpost around each portal the game creates in the Nether for a ruined portal in the Overworld.
+ * Builds a guarded outpost around each portal the game creates in the Nether for a ruined portal in the Overworld,
+ * or for any portal there if {@link #RUINED_PORTALS_ONLY} is off.
  * Only on natural ground: one player's portal must not carve up what another has built, and a portal rebuilt in its
  * old outpost must not restock it.
  */
 public final class Outposts {
-	/** The highest level of outpost around new portals in the Nether that lead from a ruined portal. 0 turns them off. */
+	/** The highest level of outpost around new portals in the Nether. 0 turns them off. */
 	public static final GameRule<Integer> MAX_LEVEL = number(0, OutpostDesign.MAX_LEVEL, OutpostDesign.MAX_LEVEL);
 
 	/** The {@link OutpostMode}. */
@@ -56,6 +58,11 @@ public final class Outposts {
 
 	/** How much further away each level starts with {@link OutpostMode#DISTANCE}. */
 	public static final GameRule<Integer> BLOCKS_PER_LEVEL = number(1, 1_000_000, 500);
+
+	/** Only ruined portals lead to outposts. If off, every portal in the Overworld can. */
+	public static final GameRule<Boolean> RUINED_PORTALS_ONLY = new GameRule<>(GameRuleCategory.SPAWNING,
+			GameRuleType.BOOL, BooleanArgument.INSTANCE, GameRuleTypeVisitor::visitBoolean, Codec.BOOL,
+			value -> value ? 1 : 0, true, FeatureFlagSet.of());
 
 	/** What an outpost may replace, besides air. */
 	public static final TagKey<Block> NATURAL = TagKey.create(Registries.BLOCK, PortalOutposts.id("natural"));
@@ -85,6 +92,7 @@ public final class Outposts {
 		registry.accept(PortalOutposts.id("mode"), MODE);
 		registry.accept(PortalOutposts.id("days_to_max_level"), DAYS_TO_MAX_LEVEL);
 		registry.accept(PortalOutposts.id("blocks_per_level"), BLOCKS_PER_LEVEL);
+		registry.accept(PortalOutposts.id("ruined_portals_only"), RUINED_PORTALS_ONLY);
 	}
 
 	private static GameRule<Integer> number(int min, int max, int byDefault) {
@@ -105,7 +113,8 @@ public final class Outposts {
 	public static void onPortalCreated(Entity traveler, ServerLevel from, BlockPos entry, ServerLevel level,
 			BlockPos corner, Direction.Axis axis) {
 		if (from.dimension() != Level.OVERWORLD || level.dimension() != Level.NETHER
-				|| level.getGameRules().get(MAX_LEVEL) == 0 || !isRuinedPortal(from, entry)) {
+				|| level.getGameRules().get(MAX_LEVEL) == 0
+				|| level.getGameRules().get(RUINED_PORTALS_ONLY) && !isRuinedPortal(from, entry)) {
 			return;
 		}
 		ServerPlayer player = playerBehind(traveler);
@@ -118,10 +127,10 @@ public final class Outposts {
 	}
 
 	/**
-	 * The highest level that a ruined portal can lead to now.
+	 * The highest level that a portal can lead to now.
 	 *
 	 * @param player who goes through it, or null if it's a mob or a thing on its own
-	 * @param level the level the ruined portal is in
+	 * @param level the level the portal is in
 	 * @param entry where it is
 	 */
 	public static int highestLevel(@Nullable ServerPlayer player, ServerLevel level, BlockPos entry) {
@@ -183,6 +192,13 @@ public final class Outposts {
 	 */
 	@Nullable
 	public static BoundingBox build(ServerLevel level, OutpostDesign design, BlockPos corner, Direction.Axis axis) {
+		return build(level, design, corner, axis, OutpostSettings.of(design));
+	}
+
+	/** The same with other settings than those in the config file. */
+	@Nullable
+	public static BoundingBox build(ServerLevel level, OutpostDesign design, BlockPos corner, Direction.Axis axis,
+			OutpostSettings outpost) {
 		StructureTemplate template = level.getStructureTemplateManager().get(design.structure()).orElse(null);
 		if (template == null) {
 			PortalOutposts.LOGGER.error("Structure {} is missing or broken", design.structure());
@@ -215,10 +231,12 @@ public final class Outposts {
 			return null;
 		}
 		sealFluids(level, box);
-		template.placeInWorld(level, origin, origin, settings, level.getRandom(), Block.UPDATE_CLIENTS);
+		GuardCounts.apply(level, template, outpost.piglins(), outpost.brutes()).placeInWorld(level, origin, origin, settings, level.getRandom(), Block.UPDATE_CLIENTS);
 		Set<BlockPos> ground = template.filterBlocks(origin, settings, Blocks.STRUCTURE_VOID).stream()
 				.map(StructureTemplate.StructureBlockInfo::pos).collect(Collectors.toSet());
 		buildFoundation(level, box, ground);
+		Treasure.apply(level, outpost, template.filterBlocks(origin, settings, Blocks.CHEST).stream()
+				.map(StructureTemplate.StructureBlockInfo::pos).toList());
 		return box;
 	}
 

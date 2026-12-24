@@ -3,6 +3,15 @@
 Each release needs a `## <version>` section here before it is published: CI copies it into the
 changelog in scryhat-mc-mods. Newest first.
 
+## 0.3.0
+
+- With [Lockbox](https://github.com/ScryHat/scryhat-mc-mods/tree/main/mods/lockbox) installed, some chests in new
+  outposts are locked, with harder locks in bigger outposts. Lockbox is optional.
+- Settings for each outpost design in `config/portaloutposts.json`: how many piglins, brutes and chests there are, which
+  loot the chests have and how much, and how likely and how hard their locks are.
+- `portaloutposts:ruined_portals_only` (default `true`): game rule. Turn it off to let any portal lit in the Overworld
+  lead to an outpost. It has no effect while Travel Restrictions limits lighting to ruined portals.
+
 ## 0.2.0
 
 Ruined portals now lead to anything from some rubble to a citadel.

@@ -1,35 +1,47 @@
 package com.scryhat.portaloutposts.fabric.gametest;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.scryhat.portaloutposts.Guards;
 import com.scryhat.portaloutposts.OutpostDesign;
 import com.scryhat.portaloutposts.OutpostMode;
 import com.scryhat.portaloutposts.OutpostPlayer;
+import com.scryhat.portaloutposts.OutpostSettings;
 import com.scryhat.portaloutposts.Outposts;
 import com.scryhat.portaloutposts.PortalOutposts;
+import com.scryhat.portaloutposts.Treasure;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.Identifier;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
+import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.piglin.PiglinBrute;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -53,11 +65,12 @@ import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * What is built around portals the game creates. Each test has its own spot in the Nether. These also pass with
- * Travel Restrictions installed: put its jar in {@code fabric/build/gametest/mods}.
+ * Travel Restrictions or Lockbox installed: put their jars in {@code fabric/build/gametest/mods}.
  */
 public class OutpostGameTests {
 	/** Reaches past outposts of up to level 4, the highest that trips in these tests lead to, on every side. */
@@ -137,8 +150,11 @@ public class OutpostGameTests {
 				String loot = design.level() <= 4 ? "outpost" : design.level() <= 7 ? "stronghold" : "fort";
 				helper.assertValueEqual(chest.getLootTable().identifier(), PortalOutposts.id("chests/" + loot),
 						"loot table in " + name);
-				chest.unpackLootTable(null);
-				helper.assertFalse(chest.isEmpty(), "chest is empty in " + name);
+				// Lockbox makes locked ones look empty.
+				if (lock(nether, chest).isEmpty()) {
+					chest.unpackLootTable(null);
+					helper.assertFalse(chest.isEmpty(), "chest is empty in " + name);
+				}
 			}
 		}
 		helper.assertValueEqual(chests, expected[2], "chests of " + name);
@@ -255,6 +271,154 @@ public class OutpostGameTests {
 	private static void assertAwake(GameTestHelper helper, List<Mob> guards, int expected, String when) {
 		helper.assertValueEqual((int) guards.stream().filter(guard -> guard.entityTags().contains(Guards.AWAKE_TAG)).count(),
 				expected, "guards awake " + when);
+	}
+
+	/** With Lockbox installed. Without it nothing is locked. The chunks aren't forced, as on a real trip. */
+	@GameTest
+	public void lockedChests(GameTestHelper helper) {
+		ServerLevel nether = nether(helper);
+		boolean lockbox = FabricLoader.getInstance().isModLoaded("lockbox");
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		int offset = 16000;
+		for (String name : List.of("watchpost_tower", "hoglin_pen", "ziggurat", "fort", "citadel")) {
+			for (int percent : new int[] {0, 100}) {
+				OutpostDesign design = OutpostDesign.ALL.stream().filter(d -> d.name().equals(name)).findFirst().orElseThrow();
+				BlockPos portal = netherPos(helper, offset += 200);
+				makeWilds(nether, portal, 48, 28);
+				buildPortal(nether, portal, Direction.Axis.X);
+				// By default for one, and rolled in advance for others.
+				double amount = name.equals("fort") ? 1 : 2;
+				String tier = OutpostSettings.parse(design, new JsonObject()).lock();
+				BoundingBox box = Outposts.build(nether, design, portal, Direction.Axis.X,
+						new OutpostSettings(null, null, null, null, amount, percent, tier));
+				helper.assertTrue(box != null, name + " didn't fit");
+
+				String what = " in " + name + " at " + percent + "%";
+				int expected = lockbox && percent == 100 ? GUARDS.get(design.level())[2] : 0;
+				List<ChestBlockEntity> locked = new ArrayList<>();
+				for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+					if (nether.getBlockEntity(pos) instanceof ChestBlockEntity chest && !lock(nether, chest).isEmpty()) {
+						helper.assertValueEqual(lock(nether, chest), tier, "lock" + what);
+						locked.add(chest);
+					}
+				}
+				helper.assertValueEqual(locked.size(), expected, "locked chests" + what);
+
+				if (expected > 0) {
+					// Lockbox takes it as one of its own, and the loot is still there.
+					ChestBlockEntity chest = locked.getFirst();
+					BlockPos pos = chest.getBlockPos();
+					Item key = BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath("lockbox", "master_skeleton_key"));
+					player.teleport(new TeleportTransition(nether, Vec3.atBottomCenterOf(pos.above()), Vec3.ZERO, 0, 0,
+							TeleportTransition.DO_NOTHING));
+					player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(key));
+					player.gameMode.useItemOn(player, nether, player.getMainHandItem(), InteractionHand.MAIN_HAND,
+							new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
+					helper.assertValueEqual(lock(nether, chest), "", "lock after using a key" + what);
+					chest.unpackLootTable(null);
+					helper.assertFalse(chest.isEmpty(), "unlocked chest is empty" + what);
+				}
+				nether.getEntitiesOfClass(Mob.class, AABB.of(box).inflate(2)).forEach(Entity::discard);
+			}
+		}
+		nether.getServer().getPlayerList().remove(player);
+		helper.succeed();
+	}
+
+	/** More and fewer guards and less treasure than the designs have. Extra guards must have somewhere to stand. */
+	@GameTest(maxTicks = 200)
+	public void customGuardsAndTreasure(GameTestHelper helper) {
+		ServerLevel nether = nether(helper);
+		Identifier bastion = Identifier.withDefaultNamespace("chests/bastion_treasure");
+		int offset = 19000;
+		List<Runnable> checks = new ArrayList<>();
+		for (OutpostDesign design : OutpostDesign.ALL) {
+			if (design == OutpostDesign.NONE) {
+				continue;
+			}
+			// Twice as many piglins and some brutes in every other design, and only brutes in the rest.
+			boolean more = offset % 400 == 0;
+			int piglins = more ? design.piglins() * 2 : 0;
+			int brutes = more ? design.brutes() + 2 : 1;
+			int chests = design.chests() / 2;
+			BlockPos portal = netherPos(helper, offset += 200);
+			Vec3i size = nether.getStructureTemplateManager().get(design.structure()).orElseThrow().getSize();
+			int reach = Math.max(size.getX(), size.getZ()) - 4;
+			makeWilds(nether, portal, reach, size.getY());
+			buildPortal(nether, portal, Direction.Axis.X);
+			force(nether, portal, reach, true);
+			BoundingBox box = Outposts.build(nether, design, portal, Direction.Axis.X,
+					new OutpostSettings(piglins, brutes, chests, bastion, more ? 2.5 : 1, 0, "novice"));
+			helper.assertTrue(box != null, design + " didn't fit");
+
+			checks.add(() -> {
+				List<Mob> guards = nether.getEntitiesOfClass(Mob.class, AABB.of(box).inflate(2),
+						mob -> mob.entityTags().contains(Outposts.GUARD_TAG));
+				String name = design.name();
+				helper.assertValueEqual((int) guards.stream().filter(Piglin.class::isInstance).count(), piglins, "piglins of " + name);
+				helper.assertValueEqual((int) guards.stream().filter(PiglinBrute.class::isInstance).count(), brutes, "brutes of " + name);
+				helper.assertValueEqual((int) guards.stream().filter(Hoglin.class::isInstance).count(),
+						name.equals("hoglin_pen") ? 2 : 0, "hoglins of " + name);
+				for (Mob guard : guards) {
+					helper.assertTrue(guard instanceof Hoglin || !guard.getMainHandItem().isEmpty(), "unarmed: " + guard + " of " + name);
+					helper.assertTrue(guard.isPersistenceRequired(), "would despawn: " + guard + " of " + name);
+					helper.assertFalse(guard.isInWall(), "stuck: " + guard + " of " + name);
+				}
+				helper.assertValueEqual(guards.stream().map(Mob::blockPosition).distinct().count(), (long) guards.size(),
+						"places of the guards of " + name);
+				int found = 0;
+				for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+					if (nether.getBlockEntity(pos) instanceof ChestBlockEntity chest) {
+						found++;
+						if (more) {
+							helper.assertTrue(chest.getLootTable() == null && !chest.isEmpty(), "not filled in " + name);
+						} else {
+							helper.assertValueEqual(chest.getLootTable().identifier(), bastion, "loot table in " + name);
+						}
+					}
+				}
+				helper.assertValueEqual(found, chests, "chests of " + name);
+				helper.assertTrue(nether.getEntitiesOfClass(ItemEntity.class, AABB.of(box)).stream()
+						.noneMatch(item -> item.getItem().is(Items.GOLD_INGOT)), "loot dropped in " + name);
+				guards.forEach(Entity::discard);
+				force(nether, portal, reach, false);
+			});
+		}
+		helper.runAfterDelay(5, () -> {
+			checks.forEach(Runnable::run);
+			helper.succeed();
+		});
+	}
+
+	@GameTest
+	public void settingsFile(GameTestHelper helper) {
+		ServerLevel nether = nether(helper);
+		JsonObject defaults = OutpostSettings.defaults();
+		helper.assertValueEqual(defaults.size(), OutpostDesign.ALL.size() - 1, "designs in the file");
+		for (OutpostDesign design : OutpostDesign.ALL) {
+			if (design == OutpostDesign.NONE) {
+				continue;
+			}
+			OutpostSettings settings = OutpostSettings.parse(design, defaults);
+			StructureTemplate template = nether.getStructureTemplateManager().get(design.structure()).orElseThrow();
+			List<String> mobs = template.save(new CompoundTag()).getListOrEmpty("entities").compoundStream()
+					.map(entity -> entity.getCompoundOrEmpty("nbt").getStringOr("id", "")).toList();
+			helper.assertValueEqual(settings.piglins(), Collections.frequency(mobs, "minecraft:piglin"), "piglins of " + design);
+			helper.assertValueEqual(settings.brutes(), Collections.frequency(mobs, "minecraft:piglin_brute"), "brutes of " + design);
+		}
+
+		OutpostDesign citadel = OutpostDesign.ALL.getLast();
+		OutpostSettings some = OutpostSettings.parse(citadel, JsonParser.parseString(
+				"{citadel: {piglins: 3, loot_amount: 1.5, lock: 'expert'}}").getAsJsonObject());
+		helper.assertValueEqual(some, new OutpostSettings(3, null, null, null, 1.5, 25, "expert"), "with some left out");
+		OutpostSettings wrong = OutpostSettings.parse(citadel, JsonParser.parseString("{citadel: {piglins: -1, brutes: 2.5, "
+				+ "chests: 'x', loot_table: 'A b', loot_amount: 11, locked_chest_percent: 101, lock: 'none', other: 1}}").getAsJsonObject());
+		helper.assertValueEqual(wrong, new OutpostSettings(null, null, null, null, 1, 25, "master"), "with mistakes");
+		helper.succeed();
+	}
+
+	private static String lock(ServerLevel level, ChestBlockEntity chest) {
+		return chest.saveWithoutMetadata(level.registryAccess()).getStringOr(Treasure.LOCK_KEY, "");
 	}
 
 	/** Something further away stops only what would reach it. */
@@ -438,6 +602,32 @@ public class OutpostGameTests {
 		BlockPos arrival = BlockPos.containing(enter(helper.getLevel(), portal).position());
 		assertPortal(helper, nether, arrival, Direction.Axis.X);
 		helper.assertValueEqual(bricks(nether, arrival), 0, "bricks");
+		helper.succeed();
+	}
+
+	/** Unless the game rule is off. */
+	@GameTest(maxTicks = 200)
+	public void otherPortalsLeadToOutpostsIfAllowed(GameTestHelper helper) {
+		ServerLevel nether = nether(helper);
+		GameRules rules = nether.getGameRules();
+		helper.assertTrue(Outposts.RUINED_PORTALS_ONLY.defaultValue(), "default");
+		int built = 0;
+		rules.set(Outposts.RUINED_PORTALS_ONLY, false, nether.getServer());
+		try {
+			for (int i = 0; i < 4; i++) {
+				BlockPos cave = netherPos(helper, 24500 + 100 * i);
+				makeCave(nether, cave);
+				BlockPos portal = overworldPos(cave);
+				buildPortal(helper.getLevel(), portal, Direction.Axis.X);
+				BlockPos arrival = BlockPos.containing(enter(helper.getLevel(), portal).position());
+				assertPortal(helper, nether, arrival, Direction.Axis.X);
+				built += bricks(nether, arrival) > 0 ? 1 : 0;
+			}
+		} finally {
+			rules.set(Outposts.RUINED_PORTALS_ONLY, true, nether.getServer());
+		}
+		// Each has a 1 in 14 chance to be just a portal.
+		helper.assertTrue(built > 0, "no outposts");
 		helper.succeed();
 	}
 

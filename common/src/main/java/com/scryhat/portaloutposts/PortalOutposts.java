@@ -1,5 +1,6 @@
 package com.scryhat.portaloutposts;
 
+import java.nio.file.Path;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,8 +14,13 @@ public final class PortalOutposts {
 	private PortalOutposts() {
 	}
 
-	/** Runs while the mod is being constructed. */
-	public static void init() {
+	/**
+	 * Runs while the mod is being constructed.
+	 *
+	 * @param configFolder where the loader keeps mods' settings
+	 */
+	public static void init(Path configFolder) {
+		OutpostSettings.init(configFolder);
 		LOGGER.info("Portal Outposts loaded");
 	}
 

@@ -13,6 +13,11 @@ import net.minecraft.util.Util;
 public record OutpostDesign(int level, String name) {
 	public static final int MAX_LEVEL = 10;
 
+	/** By level. */
+	private static final int[] PIGLINS = {0, 1, 2, 3, 4, 6, 8, 10, 14, 15, 16};
+	private static final int[] BRUTES = {0, 0, 0, 0, 1, 2, 2, 3, 4, 5, 6};
+	private static final int[] CHESTS = {0, 0, 0, 1, 1, 2, 2, 3, 4, 6, 6};
+
 	/** Just the portal. */
 	public static final OutpostDesign NONE = new OutpostDesign(0, "none");
 
@@ -45,6 +50,23 @@ public record OutpostDesign(int level, String name) {
 
 	public Identifier structure() {
 		return PortalOutposts.id("outpost/" + name);
+	}
+
+	/** How many piglins the design has, not counting brutes. The hoglin pen has two hoglins on top of these. */
+	public int piglins() {
+		return name.equals("hoglin_pen") ? 4 : PIGLINS[level];
+	}
+
+	public int brutes() {
+		return BRUTES[level];
+	}
+
+	public int chests() {
+		return CHESTS[level];
+	}
+
+	public Identifier lootTable() {
+		return PortalOutposts.id("chests/" + (level <= 4 ? "outpost" : level <= 7 ? "stronghold" : "fort"));
 	}
 
 	/** How likely this is compared to the others: a bit less for bigger ones. */

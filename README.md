@@ -57,8 +57,8 @@ mode 1:
 
 An outpost is only built on natural Nether ground. If there is anything else in the way, such as a player's build or a
 fortress, it tries a design one level down, and so on until one fits or only the portal is left. Next to what's left of
-an earlier outpost there is never a new one. Portals built anywhere but in a ruined portal don't lead to one, and
-neither do ruined portals in the Nether.
+an earlier outpost there is never a new one. Portals built anywhere but in a ruined portal don't lead to one, unless
+`portaloutposts:ruined_portals_only` is off. Portals lit in the Nether never do.
 
 | Game rule | Default | |
 |---|---|---|
@@ -66,17 +66,61 @@ neither do ruined portals in the Nether.
 | `portaloutposts:max_level` | `10` | The highest level in any mode. `0`: ruined portals lead to a plain portal, as in vanilla. |
 | `portaloutposts:days_to_max_level` | `100` | Mode 1: the day level 10 is added. The first 5% of that time has no outposts. |
 | `portaloutposts:blocks_per_level` | `500` | Mode 2: how many blocks further away each level starts. |
+| `portaloutposts:ruined_portals_only` | `true` | `false`: any portal lit in the Overworld can lead to an outpost. No effect while [Travel Restrictions](#with-travel-restrictions) limits lighting to ruined portals. |
 
 On Fabric, both the server and every player need the mod: Fabric turns away clients that don't know a game rule the
 server has. On NeoForge only the server needs it.
+
+### Guards and treasure
+`config/portaloutposts.json` has settings for each design, by name. It's written the first time the game starts with the
+mod, with every design and what it has by default. For example:
+```json
+"citadel": {
+  "piglins": 16,
+  "brutes": 6,
+  "chests": 6,
+  "loot_table": "portaloutposts:chests/fort",
+  "loot_amount": 1,
+  "locked_chest_percent": 25,
+  "lock": "master"
+}
+```
+
+| Setting | |
+|---|---|
+| `piglins`, `brutes` | How many there are, from `0` to `100`. Extra ones stand near the others. Hoglins don't count. |
+| `chests` | How many chests there are, up to what the design has. |
+| `loot_table` | What is in them. The mod has `portaloutposts:chests/outpost`, `stronghold` and `fort`, from worst to best. Loot tables of the game or a data pack work too. |
+| `loot_amount` | How much is in them, from `0` to `10`: `2` is twice as much. What doesn't fit in a chest is left out. |
+| `locked_chest_percent`, `lock` | Only with [Lockbox](#with-lockbox). |
+
+Changes apply to the next outpost that is built, without a restart. Existing outposts stay as they are. A setting that is
+left out or wrong is as by default; the log says what is wrong. On a server, only the server's file counts. The file is
+for all worlds.
 
 ### With Travel Restrictions
 Neither mod needs the other, but they are made to be used together. By default
 [Travel Restrictions](https://github.com/ScryHat/travel-restrictions) only lets ruined portals be lit, so every new way
 into the Nether can lead to an outpost.
-- `travelrestrictions:nether_portals_anywhere` on: portals can be lit elsewhere, but those don't lead to an outpost.
+- `travelrestrictions:nether_portals_anywhere` off (default): `portaloutposts:ruined_portals_only` has no effect, because
+  only ruined portals can be lit anyway. The exceptions are portals lit before Travel Restrictions was installed, and with
+  `travelrestrictions:nether_exits_move` on, portals the game itself created in the Overworld.
+- `travelrestrictions:nether_portals_anywhere` on: portals can be lit elsewhere, but those only lead to an outpost if
+  `portaloutposts:ruined_portals_only` is off.
 - `travelrestrictions:nether_exits_move` off: a ruined portal always leads back to its own outpost. If the portal there is
   destroyed it's rebuilt in place, without new guards or loot.
+
+### With Lockbox
+If [Lockbox](https://github.com/ScryHat/scryhat-mc-mods/tree/main/mods/lockbox) is installed too, each chest in a new
+outpost has a 25% chance to be locked. For each design, `locked_chest_percent` in the [settings](#guards-and-treasure)
+changes that, from `0` (none) to `100` (all), and `lock` how hard the locks are: `novice`, `apprentice`, `journeyman`,
+`expert` or `master`. Without Lockbox they do nothing. By default:
+
+| Outpost level | 3–4 | 5–6 | 7 | 8–9 | 10 |
+|---|---|---|---|---|---|
+| Lock | Novice | Apprentice | Journeyman | Expert | Master |
+
+Lockpicks and keys come from Lockbox, not from outposts. Chests of existing outposts don't change.
 
 ## Changing the outposts
 The designs are data, in `common/src/main/resources/data/portaloutposts/`, so a data pack can replace them too:
@@ -98,6 +142,9 @@ Which designs there are, their levels and how likely they are is in `OutpostDesi
 `scripts/build-outposts.py` wrote the designs. Running it again overwrites changes made in-game, so name the ones to
 write: `python scripts/build-outposts.py longhouse`. It refuses to write one where a guard, a chest or the way out can't
 be reached on foot.
+
+If your version of a design has other guards or chests, take `piglins`, `brutes` and `loot_table` out of its
+[settings](#guards-and-treasure), or those replace them.
 
 ## Requirements
 - JDK 25 (Eclipse Temurin)

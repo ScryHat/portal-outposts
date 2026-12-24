@@ -6,5 +6,7 @@
 	"gamerule.portaloutposts.days_to_max_level": "Days until level 10 outposts",
 	"gamerule.portaloutposts.days_to_max_level.description": "For mode 1. There are no outposts for the first 5% of this time. Then the highest level slowly rises from 1 to 10.",
 	"gamerule.portaloutposts.blocks_per_level": "Blocks per outpost level",
-	"gamerule.portaloutposts.blocks_per_level.description": "For mode 2. The highest level rises by one every this many blocks from the world spawn. Closer than that there are no outposts."
+	"gamerule.portaloutposts.blocks_per_level.description": "For mode 2. The highest level rises by one every this many blocks from the world spawn. Closer than that there are no outposts.",
+	"gamerule.portaloutposts.ruined_portals_only": "Only ruined portals lead to outposts",
+	"gamerule.portaloutposts.ruined_portals_only.description": "If off, any portal lit in the Overworld can lead to one. Makes no difference while Travel Restrictions only lets ruined portals be lit."
 }
