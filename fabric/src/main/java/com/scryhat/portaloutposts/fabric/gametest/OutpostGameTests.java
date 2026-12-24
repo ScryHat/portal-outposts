@@ -170,6 +170,61 @@ public class OutpostGameTests {
 		force(nether, portal, reach, false);
 	}
 
+	/** Lava falls onto outposts and next to them, some running for a while and some that only just started. */
+	@GameTest(maxTicks = 800)
+	public void lavaFallsStayOut(GameTestHelper helper) {
+		ServerLevel nether = nether(helper);
+		List<Runnable> builds = new ArrayList<>();
+		List<Runnable> checks = new ArrayList<>();
+		int offset = 30000;
+		for (String name : List.of("camp_outcrop", "outpost", "trench", "stronghold")) {
+			OutpostDesign design = OutpostDesign.ALL.stream().filter(d -> d.name().equals(name)).findFirst().orElseThrow();
+			Vec3i size = nether.getStructureTemplateManager().get(design.structure()).orElseThrow().getSize();
+			int reach = Math.max(size.getX(), size.getZ()) + 10;
+			for (boolean running : new boolean[] {true, false}) {
+				BlockPos portal = netherPos(helper, offset += 200);
+				for (BlockPos pos : BlockPos.betweenClosed(portal.offset(-reach, -4, -reach), portal.offset(reach, -1, reach))) {
+					nether.setBlock(pos, Blocks.NETHERRACK.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+				}
+				force(nether, portal, reach, true);
+				Runnable lava = () -> {
+					for (int x = -reach + 2; x < reach; x += 6) {
+						for (int z = -reach + 2; z < reach; z += 6) {
+							// Not on the portal, which has to be there before the outpost.
+							if (Math.abs(x) > 3 || Math.abs(z) > 3) {
+								nether.setBlockAndUpdate(portal.offset(x, size.getY() + 3, z), Blocks.LAVA.defaultBlockState());
+							}
+						}
+					}
+				};
+				if (running) {
+					lava.run();
+				}
+				builds.add(() -> {
+					if (!running) {
+						lava.run();
+					}
+					buildPortal(nether, portal, Direction.Axis.X);
+					BoundingBox box = Outposts.build(nether, design, portal, Direction.Axis.X);
+					helper.assertTrue(box != null, name + " didn't fit");
+					checks.add(() -> {
+						for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+							helper.assertTrue(nether.getFluidState(pos).isEmpty(),
+									"lava " + (running ? "that was running" : "that just started") + " in " + name + " at " + pos);
+						}
+						nether.getEntitiesOfClass(Mob.class, AABB.of(box).inflate(2)).forEach(Entity::discard);
+						force(nether, portal, reach, false);
+					});
+				});
+			}
+		}
+		helper.runAfterDelay(350, () -> builds.forEach(Runnable::run));
+		helper.runAfterDelay(700, () -> {
+			checks.forEach(Runnable::run);
+			helper.succeed();
+		});
+	}
+
 	/** Real trips from the Overworld to small caves with lava around them, and second trips after the portals broke. */
 	@GameTest(maxTicks = 200)
 	public void firstTripBuildsAnOutpost(GameTestHelper helper) {

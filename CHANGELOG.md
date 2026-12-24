@@ -3,6 +3,11 @@
 Each release needs a `## <version>` section here before it is published: CI copies it into the
 changelog in scryhat-mc-mods. Newest first.
 
+## 0.3.1
+
+- Fixed lava getting into new outposts. Lava that was still flowing nearby, as it often is in newly generated parts of
+  the Nether, could find a way around the blocks that hold it back.
+
 ## 0.3.0
 
 - With [Lockbox](https://github.com/ScryHat/scryhat-mc-mods/tree/main/mods/lockbox) installed, some chests in new

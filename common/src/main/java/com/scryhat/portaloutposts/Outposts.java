@@ -1,7 +1,12 @@
 package com.scryhat.portaloutposts;
 
 import com.mojang.serialization.Codec;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
@@ -36,6 +41,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.portal.PortalShape;
 import net.minecraft.world.phys.AABB;
 import org.jspecify.annotations.Nullable;
@@ -78,6 +84,8 @@ public final class Outposts {
 
 	/** How far the ground under the floor is filled in, so that it doesn't look paper-thin over a drop. */
 	private static final int FOUNDATION_DEPTH = 3;
+	/** How far around an outpost to look for lava. In the Nether it spreads 7 blocks from where it lands. */
+	private static final int LAVA_RANGE = 9;
 	/** The corners stand on pillars that reach further down. */
 	private static final int PILLAR_DEPTH = 32;
 	private static final int PILLAR_WIDTH = 3;
@@ -280,15 +288,62 @@ public final class Outposts {
 		return level.getEntitiesOfClass(Player.class, area).isEmpty();
 	}
 
-	/** Walls off lava next to and above the outpost, which would otherwise pour in. */
+	/**
+	 * Walls off lava that would otherwise pour in: what is next to or above the outpost now, and wherever lava from
+	 * nearby can flow to, as it finds a new way around blocks in its path.
+	 */
 	private static void sealFluids(ServerLevel level, BoundingBox box) {
-		BoundingBox around = new BoundingBox(box.minX() - 1, box.minY(), box.minZ() - 1,
+		BoundingBox wall = new BoundingBox(box.minX() - 1, box.minY(), box.minZ() - 1,
 				box.maxX() + 1, box.maxY() + 1, box.maxZ() + 1);
-		for (BlockPos pos : positions(around)) {
-			if (!box.isInside(pos) && !level.getFluidState(pos).isEmpty()) {
-				level.setBlock(pos, Blocks.BLACKSTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+		BoundingBox area = new BoundingBox(box.minX() - LAVA_RANGE, box.minY(), box.minZ() - LAVA_RANGE,
+				box.maxX() + LAVA_RANGE, Math.min(box.maxY() + LAVA_RANGE, level.getMaxY()), box.maxZ() + LAVA_RANGE);
+		Set<BlockPos> plugs = new HashSet<>();
+		// How far lava can still spread from each place it gets to. 8 is a source or falling lava.
+		Map<BlockPos, Integer> flow = new HashMap<>();
+		Deque<BlockPos> queue = new ArrayDeque<>();
+		for (BlockPos pos : positions(area)) {
+			FluidState fluid = level.getFluidState(pos);
+			if (fluid.isEmpty() || box.isInside(pos)) {
+				continue;
+			}
+			if (wall.isInside(pos)) {
+				plugs.add(pos.immutable());
+			} else {
+				flow.put(pos.immutable(), fluid.getAmount());
+				queue.add(pos.immutable());
 			}
 		}
+		while (!queue.isEmpty()) {
+			BlockPos pos = queue.remove();
+			int amount = flow.get(pos);
+			BlockPos below = pos.below();
+			boolean falls = !wall.isInside(below) && canFlowInto(level, below);
+			flowTo(level, below, 8, area, wall, plugs, flow, queue);
+			if (amount > 1 && (!falls || level.getFluidState(pos).isSource())) {
+				for (Direction side : Direction.Plane.HORIZONTAL) {
+					flowTo(level, pos.relative(side), amount - 1, area, wall, plugs, flow, queue);
+				}
+			}
+		}
+		plugs.forEach(pos -> level.setBlock(pos, Blocks.BLACKSTONE.defaultBlockState(), Block.UPDATE_CLIENTS));
+	}
+
+	private static void flowTo(ServerLevel level, BlockPos pos, int amount, BoundingBox area, BoundingBox wall,
+			Set<BlockPos> plugs, Map<BlockPos, Integer> flow, Deque<BlockPos> queue) {
+		if (!area.isInside(pos) || flow.getOrDefault(pos, 0) >= amount || !canFlowInto(level, pos)) {
+			return;
+		}
+		if (wall.isInside(pos)) {
+			plugs.add(pos);
+		} else {
+			flow.put(pos, amount);
+			queue.add(pos);
+		}
+	}
+
+	private static boolean canFlowInto(ServerLevel level, BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		return state.canBeReplaced() || state.is(NATURAL) && state.getCollisionShape(level, pos).isEmpty();
 	}
 
 	/**
