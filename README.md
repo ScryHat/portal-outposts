@@ -3,6 +3,28 @@
 A Minecraft 26.4.1 mod for **Fabric** and **NeoForge**, built from one codebase with
 [Architectury](https://docs.architectury.dev/) (build tooling only: players don't need Architectury API).
 
+## What it does
+Repair a ruined portal in the Overworld, light it and step through: on the other side, piglins may have built an outpost
+around your way home. It can be anything from some rubble with a single guard to a citadel with 22 of them.
+
+- **24 outposts on 10 levels:** camps, watchposts, a ring fort, a hoglin pen, a ziggurat and more. Which one you get is
+  random. If a big one doesn't fit the terrain, a smaller one is built.
+- **Guards:** gold armor calms the piglins, but not the brutes that join them from level 4. They hold still for the
+  first 4 seconds after you arrive, unless you attack, and they don't follow you home through the portal.
+- **Loot:** outposts from level 3 up have chests, with better loot in the bigger ones.
+- **It gets harder over time:** by default there are no outposts for the first five days, and the biggest ones can show
+  up from day 100. A game rule changes that to distance from spawn, how many outposts you have found, or pure chaos.
+- **Yours to adjust:** game rules set the highest level and the pace, and a config file sets the guards, chests and loot
+  of each design.
+
+Only new portals get an outpost, and only on natural Nether ground, so your builds and the fortresses are safe.
+
+It goes well with two optional mods: [Travel Restrictions](https://github.com/ScryHat/travel-restrictions) makes ruined
+portals the only ones that can be lit by default, and with
+[Lockbox](https://github.com/ScryHat/scryhat-mc-mods/tree/main/mods/lockbox) some of the chests are locked.
+
+The [full README](https://github.com/ScryHat/portal-outposts#what-it-changes) has every design, game rule and setting.
+
 ## What it changes
 Repaired ruined portals in the Overworld lead to a hostile outpost. In vanilla, the first trip through a portal creates
 one in the Nether, if there is none nearby to lead to. When that trip starts at a ruined portal, this mod builds a
@@ -175,6 +197,8 @@ CI (`.github/workflows/portaloutposts.yml`) builds and checks both jars and runs
 push and pull request that touches the mod; nothing is published if a test fails. To release, bump `mod_version` in `gradle.properties`, add a `## <version>` section to
 `CHANGELOG.md`, and push to `main`: CI publishes the jars to
 [scryhat-mc-mods](https://github.com/ScryHat/scryhat-mc-mods) and updates its READMEs and `mod.json` there
-(`.github/catalog.py`), creating the mod's page on the first release. Pushes that don't bump the version publish
+(`.github/catalog.py`), creating the mod's page on the first release. The [What it does](#what-it-does) section above is
+copied to that page, which the download site shows under **Details**: edit it here, not there, and use full URLs for
+links in it. Pushes that don't bump the version publish
 nothing, and neither does `0.0.0`, the placeholder until the first release. Publishing needs the
 `SCRYHAT_MODS_TOKEN` secret, a token with Contents write on scryhat-mc-mods only.

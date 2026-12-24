@@ -19,6 +19,9 @@ OLD_MOD_README = """# Portal Outposts (`portaloutposts`)
 | 1.0 | 0.0 (latest) | [jar](1.0/portaloutposts_1.0_fabric_0.0.jar) | none | [1.0/](1.0/README.md) |
 
 ## What it does
+An old description.
+
+## Notes
 Hand-written text that must survive.
 """
 
@@ -49,7 +52,9 @@ class CatalogTest(unittest.TestCase):
         catalog.publish(self.root, self.props, self.jars)
         self.assertTrue(catalog.published(self.root, self.props, self.jars))
         overview = (self.mod / "README.md").read_text()
-        self.assertIn("Hand-written text that must survive.", overview)
+        self.assertIn("\n\n## Notes\nHand-written text that must survive.\n", overview)
+        self.assertNotIn("An old description.", overview)
+        self.assertEqual(overview.count("## What it does\n"), 1)
         self.assertIn(f"| {self.mc} | {self.version} (latest) |", overview)
         self.assertIn("| 1.0 | 0.0 |", overview)
         self.assertLess(overview.index(f"| {self.mc} |"), overview.index("| 1.0 |"))
@@ -71,6 +76,8 @@ class CatalogTest(unittest.TestCase):
         catalog.publish(self.root, self.props, self.jars)
         overview = (self.mod / "README.md").read_text()
         self.assertIn(f"| {self.mc} | {self.version} (latest) |", overview)
+        self.assertEqual(overview.count("## What it does\n"), 1)
+        self.assertNotIn("## What it changes", overview)
 
         before = self.snapshot()
         catalog.publish(self.root, self.props, self.jars)

@@ -117,8 +117,23 @@ See the [NeoForge installation guide](../../../README.md#installing-a-neoforge-m
 """
 
 
+def with_description(page):
+    """Put this repo's "What it does" section in the mod's catalog page; the download site shows it under Details."""
+    pattern = r"^## What it does\n.*?(?=^## |\Z)"
+    sections = re.findall(pattern, (ROOT / "README.md").read_text(encoding="utf-8"), re.M | re.S)
+    require(len(sections) == 1, "Expected one ## What it does section in README.md")
+    section = sections[0].strip() + "\n"
+    # Relative links would point somewhere else in the catalog.
+    require(not re.search(r"\]\((?!https?://)", section), "Use full URLs in README.md's What it does section")
+    old = re.search(pattern, page, re.M | re.S)
+    if not old:
+        return page.rstrip() + "\n\n" + section
+    rest = page[old.end():]
+    return page[:old.start()] + section + ("\n" + rest if rest else "")
+
+
 def new_mod_readme():
-    """The mod's page in the catalog, for its first release. Edited by hand there afterwards."""
+    """The mod's page in the catalog, for its first release. Edited by hand there afterwards, except What it does."""
     return f"""# {NAME} (`{MOD_ID}`)
 
 {SUMMARY}
@@ -197,7 +212,7 @@ def publish(catalog, props, jars):
             line = line.replace(f"| {key[1]} |", f"| {key[1]} (latest) |", 1)
         body.append(line)
     lines[start:end] = body
-    overview = "".join(lines)
+    overview = with_description("".join(lines))
 
     # Version README: jar table, requirements (from the newest release for this Minecraft), changelog.
     if version_doc.exists():
