@@ -58,7 +58,7 @@ The mod is controlled with game rules. Changing them needs cheats or operator ri
 Add a value to change a rule, such as `/gamerule portaloutposts:max_level 6`, or leave it out to see the current one.
 
 ### Optional mods
-It goes well with two other mods: [Travel Restrictions](https://github.com/ScryHat/travel-restrictions) makes ruined
+It goes well with two other mods: [Travel](https://github.com/ScryHat/travel) makes ruined
 portals the only ones that can be lit by default, and with
 [Lockbox](https://github.com/ScryHat/scryhat-mc-mods/tree/main/mods/lockbox) some of the chests are locked.
 
@@ -127,7 +127,7 @@ an earlier outpost there is never a new one. Portals built anywhere but in a rui
 | `portaloutposts:max_level` | `10` | The highest level in any mode. `0`: ruined portals lead to a plain portal, as in vanilla. |
 | `portaloutposts:days_to_max_level` | `100` | Mode 1: the day level 10 is added. The first 5% of that time has no outposts. |
 | `portaloutposts:blocks_per_level` | `500` | Mode 2: how many blocks further away each level starts. |
-| `portaloutposts:ruined_portals_only` | `true` | `false`: any portal lit in the Overworld can lead to an outpost. No effect while [Travel Restrictions](#with-travel-restrictions) limits lighting to ruined portals. |
+| `portaloutposts:ruined_portals_only` | `true` | `false`: any portal lit in the Overworld can lead to an outpost. No effect while [Travel](#with-travel) limits lighting to ruined portals. |
 
 On Fabric, both the server and every player need the mod: Fabric turns away clients that don't know a game rule the
 server has. On NeoForge only the server needs it.
@@ -159,16 +159,16 @@ Changes apply to the next outpost that is built, without a restart. Existing out
 left out or wrong is as by default; the log says what is wrong. On a server, only the server's file counts. The file is
 for all worlds.
 
-### With Travel Restrictions
+### With Travel
 Neither mod needs the other, but they are made to be used together. By default
-[Travel Restrictions](https://github.com/ScryHat/travel-restrictions) only lets ruined portals be lit, so every new way
+[Travel](https://github.com/ScryHat/travel) only lets ruined portals be lit, so every new way
 into the Nether can lead to an outpost.
-- `travelrestrictions:nether_portals_anywhere` off (default): `portaloutposts:ruined_portals_only` has no effect, because
-  only ruined portals can be lit anyway. The exceptions are portals lit before Travel Restrictions was installed, and with
-  `travelrestrictions:nether_exits_move` on, portals the game itself created in the Overworld.
-- `travelrestrictions:nether_portals_anywhere` on: portals can be lit elsewhere, but those only lead to an outpost if
+- `travel:nether_portals_anywhere` off (default): `portaloutposts:ruined_portals_only` has no effect, because
+  only ruined portals can be lit anyway. The exceptions are portals lit before Travel was installed, and with
+  `travel:nether_exits_move` on, portals the game itself created in the Overworld.
+- `travel:nether_portals_anywhere` on: portals can be lit elsewhere, but those only lead to an outpost if
   `portaloutposts:ruined_portals_only` is off.
-- `travelrestrictions:nether_exits_move` off: a ruined portal always leads back to its own outpost. If the portal there is
+- `travel:nether_exits_move` off: a ruined portal always leads back to its own outpost. If the portal there is
   destroyed it's rebuilt in place, without new guards or loot.
 
 ### With Lockbox

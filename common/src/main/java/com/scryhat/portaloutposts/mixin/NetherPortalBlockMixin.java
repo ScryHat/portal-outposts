@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * The game only creates a portal when the first trip through one finds none to lead to. Travel Restrictions changes
+ * The game only creates a portal when the first trip through one finds none to lead to. Travel changes
  * the same method, but skips it for exits it has saved, so rebuilding one doesn't get here.
  */
 @Mixin(NetherPortalBlock.class)

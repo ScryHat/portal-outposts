@@ -259,7 +259,7 @@ public final class Outposts {
 	}
 
 	/**
-	 * Whether the portal stands in a ruined portal. Goes by its lowest corner, as Travel Restrictions does, which also
+	 * Whether the portal stands in a ruined portal. Goes by its lowest corner, as Travel does, which also
 	 * decides whether it can be lit there.
 	 */
 	private static boolean isRuinedPortal(ServerLevel level, BlockPos pos) {

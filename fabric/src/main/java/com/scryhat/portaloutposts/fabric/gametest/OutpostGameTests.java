@@ -77,7 +77,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * What is built around portals the game creates. Each test has its own spot in the Nether. These also pass with
- * Travel Restrictions or Lockbox installed: put their jars in {@code fabric/build/gametest/mods}.
+ * Travel or Lockbox installed: put their jars in {@code fabric/build/gametest/mods}.
  */
 public class OutpostGameTests {
 	/** Reaches past outposts of up to level 4, the highest that trips in these tests lead to, on every side. */
@@ -660,7 +660,7 @@ public class OutpostGameTests {
 		helper.succeed();
 	}
 
-	/** Portals built elsewhere, as Travel Restrictions allows with a game rule and vanilla always does. */
+	/** Portals built elsewhere, as Travel allows with a game rule and vanilla always does. */
 	@GameTest
 	public void otherPortalsLeadToNone(GameTestHelper helper) {
 		ServerLevel nether = nether(helper);
@@ -840,7 +840,7 @@ public class OutpostGameTests {
 		}
 	}
 
-	/** Puts the portal in without lighting it, which Travel Restrictions wouldn't allow. */
+	/** Puts the portal in without lighting it, which Travel wouldn't allow. */
 	private static void buildPortal(ServerLevel level, BlockPos portal, Direction.Axis axis) {
 		buildFrame(level, portal, axis);
 		Direction right = Direction.get(Direction.AxisDirection.POSITIVE, axis);
