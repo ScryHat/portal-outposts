@@ -3,15 +3,18 @@ package com.scryhat.portaloutposts;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.serialization.Codec;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRuleCategory;
 import net.minecraft.world.level.gamerules.GameRuleType;
 import net.minecraft.world.level.gamerules.GameRuleTypeVisitor;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 
@@ -38,5 +41,10 @@ public final class GameVersion {
 		StructureTemplate template = new StructureTemplate();
 		template.load(blocks, design);
 		return template;
+	}
+
+	static boolean hasPieceAt(ServerLevel level, BlockPos pos, TagKey<Structure> structures) {
+		// If there is none this is a start that isn't valid, rather than null.
+		return level.structureManager().getStructureWithPieceAt(pos, structures).isValid();
 	}
 }

@@ -30,7 +30,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
@@ -255,9 +254,7 @@ public final class Outposts {
 		BlockPos corner = BlockUtil.getLargestRectangleAround(pos, state.getValue(NetherPortalBlock.AXIS),
 				PortalShape.MAX_WIDTH, Direction.Axis.Y, PortalShape.MAX_HEIGHT,
 				other -> level.getBlockState(other) == state).minCorner;
-		StructureStart start = level.structureManager().getStructureWithPieceAt(corner, StructureTags.RUINED_PORTAL);
-		// If there is none, 26.4 returns null and 26.2 one that isn't valid.
-		return start != null && start.isValid();
+		return GameVersion.hasPieceAt(level, corner, StructureTags.RUINED_PORTAL);
 	}
 
 	private static boolean canBuild(ServerLevel level, BoundingBox box, BoundingBox madeByGame) {
