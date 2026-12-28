@@ -1,4 +1,4 @@
-# Builds and checks both loaders' jars and runs the game tests on every push and pull request.
+# Builds and checks both loaders' jars for each Minecraft version, and runs the game tests, on every push and pull request.
 # A new mod_version that reaches main (or a v<mod_version> tag) is published to ScryHat/scryhat-mc-mods;
 # a version already there is skipped.
 # 0.0.0 means nothing to release yet and is never published. Adapted from ScryHat/mc-base-defense's workflow.
@@ -16,6 +16,7 @@ on:
       - 'gradlew*'
       - '*.gradle'
       - 'gradle.properties'
+      - 'versions/**'
       - '.gitattributes'
       - '.github/workflows/portaloutposts.yml'
       - '.github/catalog.py'
@@ -35,11 +36,18 @@ permissions:
 
 jobs:
   build:
+    name: build (${{ matrix.minecraft }})
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        minecraft: ['26.2', '26.4']
+    env:
+      MINECRAFT: ${{ matrix.minecraft }}
     outputs:
+      # The same for every Minecraft version.
       version: ${{ steps.check.outputs.version }}
-      minecraft: ${{ steps.check.outputs.minecraft }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -51,19 +59,7 @@ jobs:
           java-version: '25'
           cache: gradle
       - name: Build and stage the release jars
-        run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g build releaseJars
-      - name: Run the game tests on Fabric
-        run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g :fabric:runGametest
-      - name: Keep the test report and server logs
-        if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: gametest-report
-          path: |
-            fabric/build/gametest/report.xml
-            fabric/build/gametest/logs/
-            fabric/build/gametest/crash-reports/
-          if-no-files-found: ignore
+        run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g "-Pmc=$MINECRAFT" build releaseJars
       - name: Check both jars' metadata
         id: check
         run: python3 .github/catalog.py >> "$GITHUB_OUTPUT"
@@ -72,14 +68,29 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: portaloutposts-${{ steps.check.outputs.minecraft }}-${{ steps.check.outputs.version }}
-          path: build/release/*.jar
+          path: build/release/${{ matrix.minecraft }}/*.jar
           if-no-files-found: error
           compression-level: 0
 
-  # The same game tests on NeoForge, at the same time as the rest.
-  neoforge-tests:
+  # The jars are built for the first release of a major Minecraft version, and must also work on its newest patch.
+  test:
+    name: test (${{ matrix.minecraft }}${{ matrix.patch && ' newest patch' || '' }}, ${{ matrix.loader }})
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        minecraft: ['26.2', '26.4']
+        patch: ['', '-Pnewest_patch']
+        loader: [fabric, neoforge]
+        exclude:
+          # Has no patches.
+          - minecraft: '26.2'
+            patch: '-Pnewest_patch'
+    env:
+      MINECRAFT: ${{ matrix.minecraft }}
+      PATCH: ${{ matrix.patch }}
+      LOADER: ${{ matrix.loader }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -90,21 +101,21 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: gradle
-      - name: Run the game tests on NeoForge
-        run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g :neoforge:runGametest
+      - name: Run the game tests
+        run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g "-Pmc=$MINECRAFT" $PATCH ":$LOADER:runGametest"
       - name: Keep the test report and server logs
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: gametest-report-neoforge
+          name: gametest-report-${{ matrix.minecraft }}${{ matrix.patch }}-${{ matrix.loader }}
           path: |
-            neoforge/build/gametest/report.xml
-            neoforge/build/gametest/logs/
-            neoforge/build/gametest/crash-reports/
+            ${{ matrix.loader }}/build/gametest/report.xml
+            ${{ matrix.loader }}/build/gametest/logs/
+            ${{ matrix.loader }}/build/gametest/crash-reports/
           if-no-files-found: ignore
 
   publish:
-    needs: [build, neoforge-tests]
+    needs: [build, test]
     if: >-
       github.repository == 'ScryHat/portal-outposts' &&
       needs.build.outputs.version != '0.0.0' &&
@@ -133,26 +144,37 @@ jobs:
           fi
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: portaloutposts-${{ needs.build.outputs.minecraft }}-${{ needs.build.outputs.version }}
-          path: build/release
+          name: portaloutposts-26.2-${{ needs.build.outputs.version }}
+          path: build/release/26.2
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: portaloutposts-26.4-${{ needs.build.outputs.version }}
+          path: build/release/26.4
       - name: Prepare catalog commit without write credentials
         id: prepare
         env:
           MOD_VERSION: ${{ needs.build.outputs.version }}
-          MINECRAFT: ${{ needs.build.outputs.minecraft }}
         run: |
           git clone --depth 1 --branch main https://github.com/ScryHat/scryhat-mc-mods.git "$RUNNER_TEMP/catalog"
-          python3 .github/catalog.py --published "$RUNNER_TEMP/catalog" >> "$GITHUB_OUTPUT"
-          if grep -q '^published=true' "$GITHUB_OUTPUT"; then
-            echo "::notice::portaloutposts $MOD_VERSION for Minecraft $MINECRAFT is already published. Bump mod_version to release."
-            exit 0
-          fi
-          python3 .github/catalog.py --catalog "$RUNNER_TEMP/catalog"
-          cd "$RUNNER_TEMP/catalog"
-          git add -- README.md mods/portaloutposts/README.md mods/portaloutposts/mod.json "mods/portaloutposts/$MINECRAFT"
-          git diff --cached --check
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m "portaloutposts $MOD_VERSION for Minecraft $MINECRAFT (Fabric, NeoForge)"
+          # One commit for each Minecraft version that isn't there yet.
+          published=true
+          for minecraft in 26.2 26.4; do
+            export MINECRAFT=$minecraft
+            if [[ "$(python3 .github/catalog.py --published "$RUNNER_TEMP/catalog")" == published=true ]]; then
+              echo "::notice::portaloutposts $MOD_VERSION for Minecraft $MINECRAFT is already published. Bump mod_version to release."
+              continue
+            fi
+            published=false
+            python3 .github/catalog.py --catalog "$RUNNER_TEMP/catalog"
+            (
+              cd "$RUNNER_TEMP/catalog"
+              git add -- README.md mods/portaloutposts/README.md mods/portaloutposts/mod.json "mods/portaloutposts/$MINECRAFT"
+              git diff --cached --check
+              git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+                commit -m "portaloutposts $MOD_VERSION for Minecraft $MINECRAFT (Fabric, NeoForge)"
+            )
+          done
+          echo "published=$published" >> "$GITHUB_OUTPUT"
       - name: Push catalog main
         if: steps.prepare.outputs.published == 'false'
         env:

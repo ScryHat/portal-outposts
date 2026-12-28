@@ -1,6 +1,6 @@
 # Portal Outposts
 
-A Minecraft 26.4.1 mod for **Fabric** and **NeoForge**, built from one codebase with
+A mod for Minecraft 26.2 and 26.4 (26.4.1 included) on **Fabric** and **NeoForge**, built from one codebase with
 [Architectury](https://docs.architectury.dev/) (build tooling only: players don't need Architectury API).
 
 ## What it does
@@ -211,14 +211,16 @@ If your version of a design has other guards or chests, take `piglins`, `brutes`
 - JDK 25 (Eclipse Temurin)
 
 ## Layout
-- `common/`: the mod itself. Plain Minecraft code only.
+- `common/`: the mod itself. Plain Minecraft code only. `src/main` is for every Minecraft version; `src/26.2` and
+  `src/26.4` have the little that differs.
+- `versions/`: what to build with for Minecraft versions other than the one in `gradle.properties`.
 - `fabric/`: the Fabric entrypoint, `fabric.mod.json` and the game tests.
 - `scripts/`: writes the outpost designs.
 - `neoforge/`: the NeoForge entrypoint, `META-INF/neoforge.mods.toml` and what runs the same game tests there.
 
 ## Build & run
 ```
-./gradlew build releaseJars    # release jars, staged in build/release:
+./gradlew build releaseJars    # release jars, staged in build/release/<MC version>:
                                #   portaloutposts_<MC version>_fabric_<version>.jar
                                #   portaloutposts_<MC version>_neoforge_<version>.jar
 ./gradlew :fabric:runClient    # launch Minecraft with the mod on Fabric
@@ -227,12 +229,22 @@ If your version of a design has other guards or chests, take `piglins`, `brutes`
 ./gradlew :fabric:runGametest  # headless check that the mod loads and its game tests pass (also :neoforge:runGametest)
 ```
 
-Versions (Minecraft, Fabric Loader, Fabric API, NeoForge, Architectury Loom) live in `gradle.properties`.
+These use Minecraft 26.4. Add `-Pmc=26.2` to any of them for 26.2, which has its own jars: 26.3 changed too much for one
+jar to run on both sides of it.
+
+Each jar is built for the first release of a major Minecraft version and also runs on its patches (26.4.1). Add
+`-Pnewest_patch` to any run command to use the newest patch instead; CI tests both. When a new patch comes out, update
+the `newest_*` versions in `gradle.properties` or `versions/`. Only if a patch breaks the mod does it need jars of its
+own.
+
+Loot tables are written for 26.4; the build converts them for 26.2.
+
+Versions (Minecraft, Fabric Loader, Fabric API, NeoForge, Architectury Loom) live in `gradle.properties`, and those for 26.2 in `versions/26.2.properties`.
 On a Minecraft update, check https://docs.architectury.dev/api/getting-started/setup/ for the matching
 Loom and plugin versions.
 
 ## Releasing
-CI (`.github/workflows/portaloutposts.yml`) builds and checks both jars and runs the game tests on both loaders on every
+CI (`.github/workflows/portaloutposts.yml`) builds and checks the jars for each Minecraft version and runs the game tests on both loaders on every
 push and pull request that touches the mod; nothing is published if a test fails. To release, bump `mod_version` in `gradle.properties`, add a `## <version>` section to
 `CHANGELOG.md`, and push to `main`: CI publishes the jars to
 [scryhat-mc-mods](https://github.com/ScryHat/scryhat-mc-mods) and updates its READMEs and `mod.json` there

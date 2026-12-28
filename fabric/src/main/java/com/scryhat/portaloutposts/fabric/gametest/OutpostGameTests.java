@@ -3,6 +3,7 @@ package com.scryhat.portaloutposts.fabric.gametest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
+import com.scryhat.portaloutposts.GameVersion;
 import com.scryhat.portaloutposts.Guards;
 import com.scryhat.portaloutposts.OutpostDesign;
 import com.scryhat.portaloutposts.OutpostMode;
@@ -100,7 +101,7 @@ public class OutpostGameTests {
 			}
 			Direction.Axis axis = design.name().length() % 2 == 0 ? Direction.Axis.X : Direction.Axis.Z;
 			BlockPos portal = netherPos(helper, offset += 200);
-			Vec3i size = nether.getStructureTemplateManager().get(design.structure()).orElseThrow().getSize();
+			Vec3i size = GameVersion.templates(nether).get(design.structure()).orElseThrow().getSize();
 			int reach = Math.max(size.getX(), size.getZ()) - 4;
 			makeWilds(nether, portal, reach, size.getY());
 			buildPortal(nether, portal, axis);
@@ -186,7 +187,7 @@ public class OutpostGameTests {
 		int offset = 30000;
 		for (String name : List.of("camp_outcrop", "outpost", "trench", "stronghold")) {
 			OutpostDesign design = OutpostDesign.ALL.stream().filter(d -> d.name().equals(name)).findFirst().orElseThrow();
-			Vec3i size = nether.getStructureTemplateManager().get(design.structure()).orElseThrow().getSize();
+			Vec3i size = GameVersion.templates(nether).get(design.structure()).orElseThrow().getSize();
 			int reach = Math.max(size.getX(), size.getZ()) + 10;
 			for (boolean running : new boolean[] {true, false}) {
 				BlockPos portal = netherPos(helper, offset += 200);
@@ -411,7 +412,7 @@ public class OutpostGameTests {
 			int brutes = more ? design.brutes() + 2 : 1;
 			int chests = design.chests() / 2;
 			BlockPos portal = netherPos(helper, offset += 200);
-			Vec3i size = nether.getStructureTemplateManager().get(design.structure()).orElseThrow().getSize();
+			Vec3i size = GameVersion.templates(nether).get(design.structure()).orElseThrow().getSize();
 			int reach = Math.max(size.getX(), size.getZ()) - 4;
 			makeWilds(nether, portal, reach, size.getY());
 			buildPortal(nether, portal, Direction.Axis.X);
@@ -469,7 +470,7 @@ public class OutpostGameTests {
 				continue;
 			}
 			OutpostSettings settings = OutpostSettings.parse(design, defaults);
-			StructureTemplate template = nether.getStructureTemplateManager().get(design.structure()).orElseThrow();
+			StructureTemplate template = GameVersion.templates(nether).get(design.structure()).orElseThrow();
 			List<String> mobs = template.save(new CompoundTag()).getListOrEmpty("entities").compoundStream()
 					.map(entity -> entity.getCompoundOrEmpty("nbt").getStringOr("id", "")).toList();
 			helper.assertValueEqual(settings.piglins(), Collections.frequency(mobs, "minecraft:piglin"), "piglins of " + design);
@@ -802,8 +803,8 @@ public class OutpostGameTests {
 	/** Repairs and lights a ruined portal, recorded as world generation would. Its lowest portal block is here. */
 	private static void lightRuin(GameTestHelper helper, ServerLevel level, BlockPos portal, Direction.Axis axis) {
 		Identifier design = Identifier.withDefaultNamespace("ruined_portal/portal_1");
-		StructureTemplate template = level.getStructureTemplateManager().getOrEmpty(design);
-		RuinedPortalPiece piece = new RuinedPortalPiece(level.registryAccess(), level.getStructureTemplateManager(), portal,
+		StructureTemplate template = GameVersion.templates(level).getOrEmpty(design);
+		RuinedPortalPiece piece = new RuinedPortalPiece(level.registryAccess(), GameVersion.templates(level), portal,
 				RuinedPortalPiece.VerticalPlacement.ON_LAND_SURFACE,
 				new RuinedPortalPiece.Properties(false, 0, false, false, false, false), design, template,
 				axis == Direction.Axis.X ? Rotation.CLOCKWISE_90 : Rotation.NONE, Mirror.NONE,

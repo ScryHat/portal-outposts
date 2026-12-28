@@ -88,7 +88,7 @@ final class GuardCounts {
 		ListTag entities = new ListTag();
 		entities.addAll(guards.entities);
 		design.put("entities", entities);
-		return StructureTemplate.load(registry, design);
+		return GameVersion.loadTemplate(registry, design);
 	}
 
 	private boolean set(String kind, @Nullable Integer count, List<CompoundTag> posts) {
