@@ -13,7 +13,9 @@ import com.scryhat.portaloutposts.Outposts;
 import com.scryhat.portaloutposts.PortalOutposts;
 import com.scryhat.portaloutposts.Treasure;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.lang.reflect.Constructor;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -41,7 +43,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
@@ -304,7 +305,7 @@ public class OutpostGameTests {
 		ServerLevel nether = nether(helper);
 		BlockPos portal = netherPos(helper, 8300);
 		List<Mob> guards = waitingGuards(helper, nether, portal);
-		Mob attacker = EntityTypes.PIG.create(nether, EntitySpawnReason.COMMAND);
+		Mob attacker = (Mob) pig(nether);
 		attacker.setPos(Vec3.atBottomCenterOf(portal));
 		helper.startSequence().thenWaitUntil(() -> assertTicking(helper, nether, guards)).thenExecuteAfter(10, () -> {
 			assertAwake(helper, guards, 0, "before the attack");
@@ -806,7 +807,7 @@ public class OutpostGameTests {
 	private static void lightRuin(GameTestHelper helper, ServerLevel level, BlockPos portal, Direction.Axis axis) {
 		Identifier design = Identifier.withDefaultNamespace("ruined_portal/portal_1");
 		StructureTemplate template = GameVersion.templates(level).get(design).orElseThrow();
-		RuinedPortalPiece piece = new RuinedPortalPiece(level.registryAccess(), GameVersion.templates(level), portal,
+		RuinedPortalPiece piece = newPiece(level.registryAccess(), GameVersion.templates(level), portal,
 				RuinedPortalPiece.VerticalPlacement.ON_LAND_SURFACE,
 				new RuinedPortalPiece.Properties(false, 0, false, false, false, false), design, template,
 				axis == Direction.Axis.X ? Rotation.CLOCKWISE_90 : Rotation.NONE, Mirror.NONE,
@@ -826,6 +827,21 @@ public class OutpostGameTests {
 		buildFrame(level, portal, axis);
 		level.setBlockAndUpdate(portal, Blocks.FIRE.defaultBlockState());
 		assertPortal(helper, level, portal, axis);
+	}
+
+	/** Calls the constructor. The one in 26.1 doesn't have the first parameter. */
+	private static RuinedPortalPiece newPiece(Object... arguments) {
+		for (Constructor<?> constructor : RuinedPortalPiece.class.getConstructors()) {
+			int left = arguments.length - constructor.getParameterCount();
+			if (left == 0 || left == 1) {
+				try {
+					return (RuinedPortalPiece) constructor.newInstance(Arrays.copyOfRange(arguments, left, arguments.length));
+				} catch (ReflectiveOperationException e) {
+					throw new IllegalStateException(e);
+				}
+			}
+		}
+		throw new IllegalStateException("No constructor for a ruined portal");
 	}
 
 	private static BlockPos inWorld(RuinedPortalPiece piece, BlockPos pos) {
@@ -858,7 +874,8 @@ public class OutpostGameTests {
 	}
 
 	private static Entity pig(ServerLevel level) {
-		return EntityTypes.PIG.create(level, EntitySpawnReason.COMMAND);
+		// Entity types moved to another class in 26.2.
+		return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("pig")).create(level, EntitySpawnReason.COMMAND);
 	}
 
 	private static TeleportTransition enter(ServerLevel level, Entity traveler, BlockPos portal, int maxLevel,

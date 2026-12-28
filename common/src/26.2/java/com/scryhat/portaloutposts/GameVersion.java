@@ -18,7 +18,7 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 
-/** What differs between the Minecraft versions the mod is built for. This is the one for 26.2. */
+/** What differs between the Minecraft versions the mod is built for. This is the one for 26.1 and 26.2. */
 public final class GameVersion {
 	private GameVersion() {
 	}
