@@ -1,14 +1,17 @@
-"""Check the two release jars Gradle staged in build/release; optionally add them to a catalog checkout.
+"""Check the two release jars Gradle staged in build/release/<minecraft>; optionally add them to a catalog checkout.
 
 Without arguments: validate and print `version=` and `minecraft=` lines (for $GITHUB_OUTPUT).
 With --published CATALOG: print `published=true|false`: whether this version's jars are already there.
 With --catalog CATALOG: copy the jars into CATALOG/mods/portaloutposts/<minecraft>/ and update the READMEs and
 mod.json the download site reads. Never commits or pushes.
+
+The environment variable MINECRAFT picks one of the versions in versions/. Without it, it's the one in gradle.properties.
 """
 
 import argparse
 import datetime
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -35,9 +38,18 @@ def version_key(value):
     return tuple(map(int, value.split(".")))
 
 
-def properties():
-    lines = (ROOT / "gradle.properties").read_text(encoding="utf-8").splitlines()
+def read_properties(path):
+    lines = path.read_text(encoding="utf-8").splitlines()
     return dict(line.split("=", 1) for line in lines if "=" in line and not line.lstrip().startswith("#"))
+
+
+def properties():
+    props = read_properties(ROOT / "gradle.properties")
+    mc = os.environ.get("MINECRAFT") or props["minecraft_version"]
+    if mc != props["minecraft_version"]:
+        props |= read_properties(ROOT / "versions" / f"{mc}.properties")
+        require(props["minecraft_version"] == mc, f"versions/{mc}.properties is for another version")
+    return props
 
 
 def validate():
@@ -45,7 +57,7 @@ def validate():
     mc, version = props["minecraft_version"], props["mod_version"]
     for value in (mc, version):
         require(re.fullmatch(VERSION, value), f"Expected a dotted numeric version: {value}")
-    folder = ROOT / "build/release"
+    folder = ROOT / "build/release" / mc
     jars = [folder / f"{MOD_ID}_{mc}_{loader}_{version}.jar" for loader in LOADERS]
     require(set(folder.glob("*.jar")) == set(jars), f"Expected exactly {[j.name for j in jars]} in {folder}")
     for loader, path in zip(LOADERS, jars):
@@ -63,7 +75,7 @@ def validate():
                 meta = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode())
                 deps = {dep["modId"]: dep["versionRange"] for dep in meta["dependencies"][MOD_ID]}
                 require(meta["mods"][0]["modId"] == MOD_ID and meta["mods"][0]["version"] == version
-                        and deps["minecraft"].startswith(f"[{mc},")
+                        and deps["minecraft"] == f"[{mc},{props['next_minecraft_version']})"
                         and deps["neoforge"] == f"[{props['neoforge_version']},)",
                         f"Wrong NeoForge metadata in {path}: {deps}")
     return props, jars
@@ -93,15 +105,22 @@ def cells(row):
     return [cell.strip() for cell in row.strip().strip("|").split("|")]
 
 
+def supported(props):
+    """The Minecraft versions the jars are tested on, for people to read: "26.4 and 26.4.1"."""
+    return " and ".join(dict.fromkeys((props["minecraft_version"], props["newest_minecraft_version"])))
+
+
 def requirements_md(props):
     mc, java = props["minecraft_version"], props["java_version"]
     return f"""## Requirements
+
+Works on Minecraft {supported(props)}.
 
 ### Fabric
 | Requirement | Version |
 |---|---|
 | Fabric Loader | {props['fabric_loader_version']} or newer |
-| Fabric API | a {mc} build, {props['fabric_api_version']} or newer |
+| Fabric API | the build for your Minecraft version, {props['fabric_api_version']} or newer |
 | Java | {java} or newer (bundled with the official launcher) |
 
 See the [Fabric installation guide](../../../README.md#installing-a-fabric-mod).
@@ -218,7 +237,7 @@ def publish(catalog, props, jars):
     if version_doc.exists():
         details = version_doc.read_text(encoding="utf-8")
     else:
-        details = (f"# {NAME} for Minecraft {mc}\n\nJars in this folder are for **Minecraft: Java Edition {mc}**. "
+        details = (f"# {NAME} for Minecraft {mc}\n\nJars in this folder are for **Minecraft: Java Edition {mc}** and its patches. "
                    f"Back to [{NAME}](../README.md).\n\n| Mod version | Fabric | NeoForge |\n|---|---|---|\n\n"
                    f"On Fabric, needed on both the server and every client. On NeoForge, only the server needs it.\n\n{requirements_md(props)}## Changelog\n")
     lines, start, end = table(details, "| Mod version | Fabric | NeoForge |")
@@ -246,6 +265,11 @@ def publish(catalog, props, jars):
         }
         site["requirements"] = dict(sorted(site["requirements"].items(),
                                            key=lambda item: version_key(item[0]), reverse=True))
+
+    # Patches this folder's jars also run on, so the site offers them there. Ones added by earlier releases stay.
+    patches = {*site.get("worksOn", {}).get(mc, []), props["newest_minecraft_version"]} - {mc}
+    if patches:
+        site.setdefault("worksOn", {})[mc] = sorted(patches, key=version_key)
 
     folder.mkdir(parents=True, exist_ok=True)
     for jar, target in zip(jars, targets(catalog, props, jars)):

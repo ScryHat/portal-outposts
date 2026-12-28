@@ -2,6 +2,13 @@ architectury {
 	common rootProject.enabled_platforms.split(',')
 }
 
+// The code that differs between Minecraft versions.
+sourceSets.main.java.srcDir "src/${rootProject.major_version}/java"
+
+if (rootProject.major_version == '26.2') {
+	apply from: rootProject.file('gradle/data-for-26.2.gradle')
+}
+
 dependencies {
 	// Only for the Mixin annotations for mixins in com.scryhat.portaloutposts.mixin.
 	// Do NOT use other Fabric Loader classes here: common code must run on every loader.

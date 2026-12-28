@@ -1,6 +1,5 @@
 package com.scryhat.portaloutposts;
 
-import com.mojang.serialization.Codec;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -10,9 +9,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
-import net.minecraft.advancements.predicates.MinMaxBounds;
-import net.minecraft.commands.arguments.BooleanArgument;
-import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -25,7 +21,6 @@ import net.minecraft.util.BlockUtil;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.TraceableEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -33,9 +28,6 @@ import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRule;
-import net.minecraft.world.level.gamerules.GameRuleCategory;
-import net.minecraft.world.level.gamerules.GameRuleType;
-import net.minecraft.world.level.gamerules.GameRuleTypeVisitor;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor;
@@ -54,21 +46,19 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Outposts {
 	/** The highest level of outpost around new portals in the Nether. 0 turns them off. */
-	public static final GameRule<Integer> MAX_LEVEL = number(0, OutpostDesign.MAX_LEVEL, OutpostDesign.MAX_LEVEL);
+	public static final GameRule<Integer> MAX_LEVEL = GameVersion.number(0, OutpostDesign.MAX_LEVEL, OutpostDesign.MAX_LEVEL);
 
 	/** The {@link OutpostMode}. */
-	public static final GameRule<Integer> MODE = number(1, OutpostMode.values().length, OutpostMode.WORLD_AGE.number());
+	public static final GameRule<Integer> MODE = GameVersion.number(1, OutpostMode.values().length, OutpostMode.WORLD_AGE.number());
 
 	/** When every level is possible with {@link OutpostMode#WORLD_AGE}. */
-	public static final GameRule<Integer> DAYS_TO_MAX_LEVEL = number(1, 100_000, 100);
+	public static final GameRule<Integer> DAYS_TO_MAX_LEVEL = GameVersion.number(1, 100_000, 100);
 
 	/** How much further away each level starts with {@link OutpostMode#DISTANCE}. */
-	public static final GameRule<Integer> BLOCKS_PER_LEVEL = number(1, 1_000_000, 500);
+	public static final GameRule<Integer> BLOCKS_PER_LEVEL = GameVersion.number(1, 1_000_000, 500);
 
 	/** Only ruined portals lead to outposts. If off, every portal in the Overworld can. */
-	public static final GameRule<Boolean> RUINED_PORTALS_ONLY = new GameRule<>(GameRuleCategory.SPAWNING,
-			GameRuleType.BOOL, BooleanArgument.INSTANCE, GameRuleTypeVisitor::visitBoolean, Codec.BOOL,
-			value -> value ? 1 : 0, true, FeatureFlagSet.of());
+	public static final GameRule<Boolean> RUINED_PORTALS_ONLY = GameVersion.toggle(true);
 
 	/** What an outpost may replace, besides air. */
 	public static final TagKey<Block> NATURAL = TagKey.create(Registries.BLOCK, PortalOutposts.id("natural"));
@@ -101,12 +91,6 @@ public final class Outposts {
 		registry.accept(PortalOutposts.id("days_to_max_level"), DAYS_TO_MAX_LEVEL);
 		registry.accept(PortalOutposts.id("blocks_per_level"), BLOCKS_PER_LEVEL);
 		registry.accept(PortalOutposts.id("ruined_portals_only"), RUINED_PORTALS_ONLY);
-	}
-
-	private static GameRule<Integer> number(int min, int max, int byDefault) {
-		return new GameRule<>(GameRuleCategory.SPAWNING, GameRuleType.INT,
-				new IntegerArgument(MinMaxBounds.Bounds.between(min, max)), GameRuleTypeVisitor::visitInteger,
-				Codec.intRange(min, max), value -> value, byDefault, FeatureFlagSet.of());
 	}
 
 	/**
@@ -207,7 +191,7 @@ public final class Outposts {
 	@Nullable
 	public static BoundingBox build(ServerLevel level, OutpostDesign design, BlockPos corner, Direction.Axis axis,
 			OutpostSettings outpost) {
-		StructureTemplate template = level.getStructureTemplateManager().get(design.structure()).orElse(null);
+		StructureTemplate template = GameVersion.templates(level).get(design.structure()).orElse(null);
 		if (template == null) {
 			PortalOutposts.LOGGER.error("Structure {} is missing or broken", design.structure());
 			return null;
@@ -270,7 +254,7 @@ public final class Outposts {
 		BlockPos corner = BlockUtil.getLargestRectangleAround(pos, state.getValue(NetherPortalBlock.AXIS),
 				PortalShape.MAX_WIDTH, Direction.Axis.Y, PortalShape.MAX_HEIGHT,
 				other -> level.getBlockState(other) == state).minCorner;
-		return level.structureManager().getStructureWithPieceAt(corner, StructureTags.RUINED_PORTAL) != null;
+		return GameVersion.hasPieceAt(level, corner, StructureTags.RUINED_PORTAL);
 	}
 
 	private static boolean canBuild(ServerLevel level, BoundingBox box, BoundingBox madeByGame) {
@@ -316,12 +300,19 @@ public final class Outposts {
 		while (!queue.isEmpty()) {
 			BlockPos pos = queue.remove();
 			int amount = flow.get(pos);
+			// Lava that got here also takes as much as it can from what is next to it, even if that is falling past.
+			for (Direction side : Direction.Plane.HORIZONTAL) {
+				amount = Math.max(amount, flow.getOrDefault(pos.relative(side), 0) - 1);
+			}
+			flow.put(pos, amount);
 			BlockPos below = pos.below();
 			boolean falls = !wall.isInside(below) && canFlowInto(level, below);
 			flowTo(level, below, 8, area, wall, plugs, flow, queue);
-			if (amount > 1 && (!falls || level.getFluidState(pos).isSource())) {
-				for (Direction side : Direction.Plane.HORIZONTAL) {
-					flowTo(level, pos.relative(side), amount - 1, area, wall, plugs, flow, queue);
+			boolean spreads = !falls || level.getFluidState(pos).isSource();
+			for (Direction side : Direction.Plane.HORIZONTAL) {
+				BlockPos next = pos.relative(side);
+				if (amount > 1 && (spreads || flow.containsKey(next))) {
+					flowTo(level, next, amount - 1, area, wall, plugs, flow, queue);
 				}
 			}
 		}

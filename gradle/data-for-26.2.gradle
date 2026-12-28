@@ -1,0 +1,113 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+
+// The loot tables and structures are in the format of 26.4. This converts the copies in 26.2's jars to what 26.2 reads.
+
+/** A list of functions instead of a modifier. */
+def oldLoot
+oldLoot = { value ->
+	if (value instanceof List) {
+		return value.collect { oldLoot(it) }
+	}
+	if (!(value instanceof Map)) {
+		return value
+	}
+	return value.collectEntries { key, inner ->
+		if (key != 'modifier') {
+			return [(key): oldLoot(inner)]
+		}
+		if (!(inner instanceof Map)) {
+			throw new GradleException("Can't convert this modifier for 26.2: ${inner}")
+		}
+		def function = [function: inner.type]
+		inner.each { name, setting ->
+			if (name != 'type') {
+				function[name] = oldLoot(setting)
+			}
+		}
+		return [functions: [function]]
+	}
+}
+
+// NBT, as a [type, value] for each tag. A list's value is [type of its elements, their values].
+def readTag
+readTag = { DataInputStream input, int type ->
+	switch (type) {
+		case 1: return input.readByte()
+		case 2: return input.readShort()
+		case 3: return input.readInt()
+		case 4: return input.readLong()
+		case 5: return input.readFloat()
+		case 6: return input.readDouble()
+		case 8: return input.readUTF()
+		case 9:
+			int elements = input.readByte()
+			int size = input.readInt()
+			return [elements, (0..<size).collect { readTag(input, elements) }]
+		case 10:
+			def compound = [:]
+			for (int inner = input.readByte(); inner != 0; inner = input.readByte()) {
+				String name = input.readUTF()
+				compound[name] = [inner, readTag(input, inner)]
+			}
+			return compound
+		default: throw new GradleException("No support for NBT type ${type}")
+	}
+}
+def writeTag
+writeTag = { DataOutputStream output, int type, value ->
+	switch (type) {
+		case 1: output.writeByte(value); break
+		case 2: output.writeShort(value); break
+		case 3: output.writeInt(value); break
+		case 4: output.writeLong(value); break
+		case 5: output.writeFloat(value); break
+		case 6: output.writeDouble(value); break
+		case 8: output.writeUTF(value); break
+		case 9:
+			output.writeByte(value[0])
+			output.writeInt(value[1].size())
+			value[1].each { writeTag(output, value[0], it) }
+			break
+		case 10:
+			value.each { name, tag ->
+				output.writeByte(tag[0])
+				output.writeUTF(name)
+				writeTag(output, tag[0], tag[1])
+			}
+			output.writeByte(0)
+			break
+		default: throw new GradleException("No support for NBT type ${type}")
+	}
+}
+
+/** Other names for what makes up a block state, and the data version of 26.2. */
+def oldStructure = { File file ->
+	def structure = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(file.bytes))).withCloseable {
+		it.readByte()
+		it.readUTF()
+		readTag(it, 10)
+	}
+	def names = [id: 'Name', properties: 'Properties']
+	structure.palette[1][1] = structure.palette[1][1].collect { state ->
+		state.collectEntries { name, tag -> [(names[name] ?: name): tag] }
+	}
+	structure.DataVersion = [3, 4903]
+	new DataOutputStream(new GZIPOutputStream(new FileOutputStream(file))).withCloseable {
+		it.writeByte(10)
+		it.writeUTF('')
+		writeTag(it, 10, structure)
+	}
+}
+
+processResources {
+	inputs.file rootProject.file('gradle/data-for-26.2.gradle')
+	doLast {
+		fileTree(destinationDir).matching { include 'data/*/loot_table/**/*.json' }.each { table ->
+			table.setText(JsonOutput.prettyPrint(JsonOutput.toJson(oldLoot(new JsonSlurper().parse(table)))), 'UTF-8')
+		}
+		fileTree(destinationDir).matching { include 'data/*/structure/**/*.nbt' }.each { oldStructure(it) }
+	}
+}
