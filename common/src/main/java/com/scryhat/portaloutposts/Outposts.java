@@ -300,12 +300,19 @@ public final class Outposts {
 		while (!queue.isEmpty()) {
 			BlockPos pos = queue.remove();
 			int amount = flow.get(pos);
+			// Lava that got here also takes as much as it can from what is next to it, even if that is falling past.
+			for (Direction side : Direction.Plane.HORIZONTAL) {
+				amount = Math.max(amount, flow.getOrDefault(pos.relative(side), 0) - 1);
+			}
+			flow.put(pos, amount);
 			BlockPos below = pos.below();
 			boolean falls = !wall.isInside(below) && canFlowInto(level, below);
 			flowTo(level, below, 8, area, wall, plugs, flow, queue);
-			if (amount > 1 && (!falls || level.getFluidState(pos).isSource())) {
-				for (Direction side : Direction.Plane.HORIZONTAL) {
-					flowTo(level, pos.relative(side), amount - 1, area, wall, plugs, flow, queue);
+			boolean spreads = !falls || level.getFluidState(pos).isSource();
+			for (Direction side : Direction.Plane.HORIZONTAL) {
+				BlockPos next = pos.relative(side);
+				if (amount > 1 && (spreads || flow.containsKey(next))) {
+					flowTo(level, next, amount - 1, area, wall, plugs, flow, queue);
 				}
 			}
 		}

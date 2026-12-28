@@ -5,8 +5,8 @@ changelog in scryhat-mc-mods. Newest first.
 
 ## 0.3.2
 
-- Works on Minecraft 26.2, 26.4 and 26.4.1. 26.2 has its own jars; 26.4 and 26.4.1 share one for each loader. Nothing
-  changes in the game.
+- Works on Minecraft 26.2, 26.4 and 26.4.1. 26.2 has its own jars; 26.4 and 26.4.1 share one for each loader.
+- Fixed another way for flowing lava to get into new outposts, after it lands on the roof next to a lava fall.
 - The description of the game rule `portaloutposts:ruined_portals_only` calls the Travel mod by its new name.
 
 ## 0.3.1
