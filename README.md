@@ -237,7 +237,8 @@ Each jar is built for the first release of a major Minecraft version and also ru
 the `newest_*` versions in `gradle.properties` or `versions/`. Only if a patch breaks the mod does it need jars of its
 own.
 
-Loot tables are written for 26.4; the build converts them for 26.2.
+The loot tables and structures are in 26.4's format. The build converts them for 26.2 (`gradle/data-for-26.2.gradle`), so
+edit them in 26.4.
 
 Versions (Minecraft, Fabric Loader, Fabric API, NeoForge, Architectury Loom) live in `gradle.properties`, and those for 26.2 in `versions/26.2.properties`.
 On a Minecraft update, check https://docs.architectury.dev/api/getting-started/setup/ for the matching
