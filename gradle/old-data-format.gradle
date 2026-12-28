@@ -3,7 +3,8 @@ import groovy.json.JsonSlurper
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
-// The loot tables and structures are in the format of 26.4. This converts the copies in 26.2's jars to what 26.2 reads.
+// The loot tables and structures are in the format of 26.4. This converts the copies in the jars for 26.1 and 26.2 to
+// what those read.
 
 /** A list of functions instead of a modifier. */
 def oldLoot
@@ -19,7 +20,7 @@ oldLoot = { value ->
 			return [(key): oldLoot(inner)]
 		}
 		if (!(inner instanceof Map)) {
-			throw new GradleException("Can't convert this modifier for 26.2: ${inner}")
+			throw new GradleException("Can't convert this modifier: ${inner}")
 		}
 		def function = [function: inner.type]
 		inner.each { name, setting ->
@@ -83,7 +84,7 @@ writeTag = { DataOutputStream output, int type, value ->
 	}
 }
 
-/** Other names for what makes up a block state, and the data version of 26.2. */
+/** Other names for what makes up a block state, and an older data version. */
 def oldStructure = { File file ->
 	def structure = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(file.bytes))).withCloseable {
 		it.readByte()
@@ -94,7 +95,7 @@ def oldStructure = { File file ->
 	structure.palette[1][1] = structure.palette[1][1].collect { state ->
 		state.collectEntries { name, tag -> [(names[name] ?: name): tag] }
 	}
-	structure.DataVersion = [3, 4903]
+	structure.DataVersion = [3, rootProject.old_data_version as int]
 	new DataOutputStream(new GZIPOutputStream(new FileOutputStream(file))).withCloseable {
 		it.writeByte(10)
 		it.writeUTF('')
@@ -103,7 +104,8 @@ def oldStructure = { File file ->
 }
 
 processResources {
-	inputs.file rootProject.file('gradle/data-for-26.2.gradle')
+	inputs.file rootProject.file('gradle/old-data-format.gradle')
+	inputs.property 'dataVersion', rootProject.old_data_version
 	doLast {
 		fileTree(destinationDir).matching { include 'data/*/loot_table/**/*.json' }.each { table ->
 			table.setText(JsonOutput.prettyPrint(JsonOutput.toJson(oldLoot(new JsonSlurper().parse(table)))), 'UTF-8')

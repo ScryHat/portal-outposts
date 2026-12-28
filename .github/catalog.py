@@ -105,9 +105,16 @@ def cells(row):
     return [cell.strip() for cell in row.strip().strip("|").split("|")]
 
 
+def patches(props):
+    """The patches of this Minecraft version that the jars also run on."""
+    versions = {props["newest_minecraft_version"], *props.get("other_minecraft_patches", "").split(",")}
+    return sorted(versions - {"", props["minecraft_version"]}, key=version_key)
+
+
 def supported(props):
-    """The Minecraft versions the jars are tested on, for people to read: "26.4 and 26.4.1"."""
-    return " and ".join(dict.fromkeys((props["minecraft_version"], props["newest_minecraft_version"])))
+    """The Minecraft versions the jars are for, for people to read: "26.1, 26.1.1 and 26.1.2"."""
+    *others, last = [props["minecraft_version"], *patches(props)]
+    return f"{', '.join(others)} and {last}" if others else last
 
 
 def requirements_md(props):
@@ -267,9 +274,9 @@ def publish(catalog, props, jars):
                                            key=lambda item: version_key(item[0]), reverse=True))
 
     # Patches this folder's jars also run on, so the site offers them there. Ones added by earlier releases stay.
-    patches = {*site.get("worksOn", {}).get(mc, []), props["newest_minecraft_version"]} - {mc}
-    if patches:
-        site.setdefault("worksOn", {})[mc] = sorted(patches, key=version_key)
+    works_on = {*site.get("worksOn", {}).get(mc, []), *patches(props)}
+    if works_on:
+        site.setdefault("worksOn", {})[mc] = sorted(works_on, key=version_key)
 
     folder.mkdir(parents=True, exist_ok=True)
     for jar, target in zip(jars, targets(catalog, props, jars)):

@@ -3,10 +3,10 @@ architectury {
 }
 
 // The code that differs between Minecraft versions.
-sourceSets.main.java.srcDir "src/${rootProject.major_version}/java"
+sourceSets.main.java.srcDir "src/${rootProject.findProperty('code_version') ?: rootProject.major_version}/java"
 
-if (rootProject.major_version == '26.2') {
-	apply from: rootProject.file('gradle/data-for-26.2.gradle')
+if (rootProject.hasProperty('old_data_version')) {
+	apply from: rootProject.file('gradle/old-data-format.gradle')
 }
 
 dependencies {
