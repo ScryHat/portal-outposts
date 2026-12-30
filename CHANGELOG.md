@@ -1,7 +1,7 @@
 # Portal Outposts releases
 
-Each release needs a `## <version>` section here before it is published: CI copies it into the
-changelog in scryhat-mc-mods. Newest first.
+Keep a `## <version>` section here for each release, newest first. The shared workflow takes release notes
+from `release.json` (see [Releasing](README.md#releasing)).
 
 ## 0.3.2
 

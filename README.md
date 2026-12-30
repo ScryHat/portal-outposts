@@ -246,12 +246,12 @@ On a Minecraft update, check https://docs.architectury.dev/api/getting-started/s
 Loom and plugin versions.
 
 ## Releasing
-CI (`.github/workflows/portaloutposts.yml`) builds and checks the jars for each Minecraft version and runs the game tests on both loaders on every
-push and pull request that touches the mod; nothing is published if a test fails. To release, bump `mod_version` in `gradle.properties`, add a `## <version>` section to
-`CHANGELOG.md`, and push to `main`: CI publishes the jars to
-[scryhat-mc-mods](https://github.com/ScryHat/scryhat-mc-mods) and updates its READMEs and `mod.json` there
-(`.github/catalog.py`), creating the mod's page on the first release. The [What it does](#what-it-does) section above is
-copied to that page, which the download site shows under **Details**: edit it here, not there, and use full URLs for
-links in it. Pushes that don't bump the version publish
-nothing, and neither does `0.0.0`, the placeholder until the first release. Publishing needs the
-`SCRYHAT_MODS_TOKEN` secret, a token with Contents write on scryhat-mc-mods only.
+On mod changes, [CI](.github/workflows/release.yml) builds both loaders' jars for Minecraft 26.1 through 26.4,
+checks their metadata and runs GameTests on both loaders, including the newest patches of 26.1 and 26.4.
+Only a push to `main` can call the shared [ScryHat workflow](https://github.com/ScryHat/scryhat-mc-mods)
+after all checks pass. Pull requests, other branches, tags and manual runs never publish.
+
+Only a new or updated root `release.json` requests publication. Its `version` must match `mod_version` in
+`gradle.properties`. Portal Outposts accepts only `"channel": "stable"`. Provide the release notes in
+`changelog` and keep the matching section in `CHANGELOG.md` up to date.
+A version bump or changelog edit alone does not request a release.

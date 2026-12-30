@@ -1,0 +1,115 @@
+name: Portal Outposts jars
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths: &mod_paths
+      - 'common/**'
+      - 'fabric/**'
+      - 'neoforge/**'
+      - 'gradle/**'
+      - 'gradlew*'
+      - '*.gradle'
+      - 'gradle.properties'
+      - 'versions/**'
+      - '.gitattributes'
+      - '.github/workflows/release.yml'
+      - '.github/catalog.py'
+      - '.github/test_catalog.py'
+      - 'CHANGELOG.md'
+      - 'release.json'
+  pull_request:
+    paths: *mod_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.minecraft }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        minecraft: ['26.1', '26.2', '26.3', '26.4']
+    env:
+      MINECRAFT: ${{ matrix.minecraft }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Build and stage the release jars
+        run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g "-Pmc=$MINECRAFT" build releaseJars
+      - name: Check both jars' metadata
+        id: check
+        run: python3 .github/catalog.py >> "$GITHUB_OUTPUT"
+      - name: Test catalog updates and repeat publication
+        run: python3 .github/test_catalog.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: portaloutposts-${{ steps.check.outputs.minecraft }}-${{ steps.check.outputs.version }}
+          path: build/release/${{ matrix.minecraft }}/*.jar
+          if-no-files-found: error
+          compression-level: 0
+
+  # The jars are built for the first release of a major Minecraft version, and must also work on its newest patch.
+  test:
+    name: test (${{ matrix.minecraft }}${{ matrix.patch && ' newest patch' || '' }}, ${{ matrix.loader }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        minecraft: ['26.1', '26.2', '26.3', '26.4']
+        patch: ['', '-Pnewest_patch']
+        loader: [fabric, neoforge]
+        exclude:
+          # These have no patches.
+          - minecraft: '26.2'
+            patch: '-Pnewest_patch'
+          - minecraft: '26.3'
+            patch: '-Pnewest_patch'
+    env:
+      MINECRAFT: ${{ matrix.minecraft }}
+      PATCH: ${{ matrix.patch }}
+      LOADER: ${{ matrix.loader }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Run the game tests
+        run: ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g "-Pmc=$MINECRAFT" ${PATCH:+"$PATCH"} ":$LOADER:runGametest"
+      - name: Keep the test report and server logs
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: gametest-report-${{ matrix.minecraft }}${{ matrix.patch }}-${{ matrix.loader }}
+          path: |
+            ${{ matrix.loader }}/build/gametest/report.xml
+            ${{ matrix.loader }}/build/gametest/logs/
+            ${{ matrix.loader }}/build/gametest/crash-reports/
+          if-no-files-found: ignore
+
+  publish:
+    needs: [build, test]
+    if: >-
+      github.repository == 'ScryHat/portal-outposts' &&
+      github.event_name == 'push' && !github.event.deleted && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: ScryHat/scryhat-mc-mods/.github/workflows/publish-mod.yml@a2a37050120c1d9899409e52a5f5f55d3695a6cb
