@@ -1,9 +1,6 @@
-"""Check the two release jars Gradle staged in build/release/<minecraft>; optionally add them to a catalog checkout.
+"""Validate both staged jars and print version and minecraft for $GITHUB_OUTPUT.
 
-Without arguments: validate and print `version=` and `minecraft=` lines (for $GITHUB_OUTPUT).
-With --published CATALOG: print `published=true|false`: whether this version's jars are already there.
-With --catalog CATALOG: copy the jars into CATALOG/mods/portaloutposts/<minecraft>/ and update the READMEs and
-mod.json the download site reads. Never commits or pushes.
+Catalog formatting and repeat-publication helpers are for test_catalog.py's temporary fixtures only.
 
 The environment variable MINECRAFT picks one of the versions in versions/. Without it, it's the one in gradle.properties.
 """
@@ -289,15 +286,7 @@ def publish(catalog, props, jars):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--catalog", type=Path, help="update this local catalog checkout (no commit, no push)")
-    group.add_argument("--published", type=Path, help="say whether this version is already in this catalog")
-    args = parser.parse_args()
-    properties_, artifacts = validate()
-    if args.published:
-        print(f"published={str(published(args.published, properties_, artifacts)).lower()}")
-    else:
-        print(f"version={properties_['mod_version']}")
-        print(f"minecraft={properties_['minecraft_version']}")
-    if args.catalog:
-        publish(args.catalog, properties_, artifacts)
+    parser.parse_args()
+    properties_, _ = validate()
+    print(f"version={properties_['mod_version']}")
+    print(f"minecraft={properties_['minecraft_version']}")
